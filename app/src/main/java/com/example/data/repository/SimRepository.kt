@@ -46,8 +46,8 @@ class SimRepository(
             }.getOrDefault(ControlStyle.WHEEL),
             autoGearbox = prefs[Keys.AUTO_GEARBOX] ?: true,
             graphicsQuality = runCatching {
-                GraphicsQuality.valueOf(prefs[Keys.GRAPHICS_QUALITY] ?: GraphicsQuality.MEDIUM.name)
-            }.getOrDefault(GraphicsQuality.MEDIUM),
+                GraphicsQuality.valueOf(prefs[Keys.GRAPHICS_QUALITY] ?: GraphicsQuality.ULTRA.name)
+            }.getOrDefault(GraphicsQuality.ULTRA),
             masterVolume = prefs[Keys.MASTER_VOLUME] ?: 0.7f,
             showMinimap = prefs[Keys.SHOW_MINIMAP] ?: true,
             showMirrors = prefs[Keys.SHOW_MIRRORS] ?: true
@@ -227,8 +227,8 @@ class SimRepository(
                 }.getOrDefault(ControlStyle.WHEEL),
                 autoGearbox = prefs[Keys.AUTO_GEARBOX] ?: true,
                 graphicsQuality = runCatching {
-                    GraphicsQuality.valueOf(prefs[Keys.GRAPHICS_QUALITY] ?: GraphicsQuality.MEDIUM.name)
-                }.getOrDefault(GraphicsQuality.MEDIUM),
+                    GraphicsQuality.valueOf(prefs[Keys.GRAPHICS_QUALITY] ?: GraphicsQuality.ULTRA.name)
+                }.getOrDefault(GraphicsQuality.ULTRA),
                 masterVolume = prefs[Keys.MASTER_VOLUME] ?: 0.7f,
                 showMinimap = prefs[Keys.SHOW_MINIMAP] ?: true,
                 showMirrors = prefs[Keys.SHOW_MIRRORS] ?: true

@@ -121,6 +121,10 @@ class SimRenderer(
     private var casualWomanModel: GlbSkinnedModel? = null
     private var businessManModel: GlbSkinnedModel? = null
     private var soldierModel: GlbSkinnedModel? = null
+    private var doctorModel: GlbSkinnedModel? = null
+    private var businessWomanModel: GlbSkinnedModel? = null
+    private var constructionWorkerModel: GlbSkinnedModel? = null
+    private var runnerWomanModel: GlbSkinnedModel? = null
 
     private var frameTimeSec: Float = 0f
     private var activeFogStart: Float = 60f
@@ -290,6 +294,10 @@ class SimRenderer(
         casualWomanModel = GlbSkinnedModel.loadFromAssets(context, "models/casual_woman.glb")
         businessManModel = GlbSkinnedModel.loadFromAssets(context, "models/business_man.glb")
         soldierModel = GlbSkinnedModel.loadFromAssets(context, "models/soldier.glb")
+        doctorModel = GlbSkinnedModel.loadFromAssets(context, "models/doctor.glb")
+        businessWomanModel = GlbSkinnedModel.loadFromAssets(context, "models/business_woman.glb")
+        constructionWorkerModel = GlbSkinnedModel.loadFromAssets(context, "models/construction_worker.glb")
+        runnerWomanModel = GlbSkinnedModel.loadFromAssets(context, "models/runner_woman.glb")
 
         val startId = sim.activeBusSpec?.id ?: "urbano_gt42"
         activeBusModelPath = ""
@@ -537,6 +545,20 @@ class SimRenderer(
         GLES20.glUniform1f(worldShader.uFogStart, activeFogStart)
         GLES20.glUniform1f(worldShader.uFogEnd, activeFogEnd)
         GLES20.glUniform3fv(worldShader.uCameraPos, 1, camPos, 0)
+        val wetness = when (sim.weather) {
+            WeatherType.STORM -> 1.0f
+            WeatherType.RAIN -> 0.85f
+            WeatherType.FOG -> 0.22f
+            WeatherType.SUNNY -> 0.0f
+        }
+        val ultraFactor = when (sim.settings.graphicsQuality) {
+            com.example.data.model.GraphicsQuality.ULTRA -> 1.0f
+            com.example.data.model.GraphicsQuality.HIGH -> 0.72f
+            com.example.data.model.GraphicsQuality.MEDIUM -> 0.35f
+            com.example.data.model.GraphicsQuality.LOW -> 0.0f
+        }
+        GLES20.glUniform1f(worldShader.uWetness, wetness)
+        GLES20.glUniform1f(worldShader.uUltraQuality, ultraFactor)
         GLES20.glUniform1i(worldShader.uTex, 0)
 
         // Draw static textured world
@@ -623,7 +645,19 @@ class SimRenderer(
         GLES20.glUniform3fv(skyShader.uHorizonColor, 1, skyHorizon, 0)
         GLES20.glUniform3fv(skyShader.uSunColor, 1, sunColor, 0)
         val sunElev = sin((sim.timeOfDay - 6f) / 12f * Math.PI).toFloat().coerceIn(0f, 1f)
-        GLES20.glUniform1f(skyShader.uSunHeight, 0.35f + sunElev * 0.45f)
+        val sunAz = (0.16f + ((sim.timeOfDay - 6f) / 12f).coerceIn(0f, 1f) * 0.68f)
+        val nightFactor = (1f - VecMath.smoothstep(5.4f, 7.6f, sim.timeOfDay) * (1f - VecMath.smoothstep(17.2f, 19.8f, sim.timeOfDay))).coerceIn(0f, 1f)
+        val cloudDensity = when (sim.weather) {
+            WeatherType.STORM -> 0.96f
+            WeatherType.RAIN -> 0.80f
+            WeatherType.FOG -> 0.65f
+            WeatherType.SUNNY -> 0.32f
+        }
+        GLES20.glUniform1f(skyShader.uSunHeight, 0.35f + sunElev * 0.48f)
+        GLES20.glUniform1f(skyShader.uSunAzimuth, sunAz)
+        GLES20.glUniform1f(skyShader.uTime, frameTimeSec)
+        GLES20.glUniform1f(skyShader.uCloudDensity, cloudDensity)
+        GLES20.glUniform1f(skyShader.uNightFactor, nightFactor)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
@@ -1788,13 +1822,55 @@ class SimRenderer(
     private fun drawPedestriansAndAnimals() {
         val nightFactor = if (sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f) 0.9f else 0.1f
         for ((idx, p) in sim.pedestrians.withIndex()) {
-            if (VecMath.dist2D(p.x, p.z, camPos[0], camPos[2]) > 140f) continue
+            if (VecMath.dist2D(p.x, p.z, camPos[0], camPos[2]) > 160f) continue
+            val variant = if (p.isOfficer) {
+                3
+            } else {
+                when (idx % 7) {
+                    0 -> 1 // casual_woman
+                    1 -> 2 // business_man
+                    2 -> 4 // doctor
+                    3 -> 5 // business_woman
+                    4 -> 6 // construction_worker
+                    5 -> 7 // runner_woman
+                    else -> 0 // casual_man
+                }
+            }
+            val speed = when {
+                p.isOfficer -> 0f
+                variant == 7 -> 5.6f // triggers embedded Run clip
+                else -> 2.6f
+            }
             drawHumanCharacter(
                 x = p.x, z = p.z, headingRad = p.headingRad,
-                walkPhase = p.walkPhase, moveSpeed = if (p.isOfficer) 0f else 2.6f,
+                walkPhase = p.walkPhase, moveSpeed = speed,
                 shirtR = p.shirtR, shirtG = p.shirtG, shirtB = p.shirtB,
                 hasCap = p.isOfficer,
-                variant = if (p.isOfficer) 3 else if (idx % 2 == 0) 1 else 2
+                variant = variant
+            )
+        }
+        // Extra professional crew & commuters around Base Central de Buses
+        val crew = arrayOf(
+            floatArrayOf(112f, -44f, 0.3f, 6f),   // construction_worker inspecting bays
+            floatArrayOf(148f, -44f, -0.4f, 6f),  // construction_worker near bay 5
+            floatArrayOf(130f, -18f, 3.14f, 5f),  // business_woman coordinator
+            floatArrayOf(102f, -14f, 1.2f, 4f),   // doctor near entrance
+            floatArrayOf(162f, -20f, -1.6f, 2f),  // business_man supervisor
+            floatArrayOf(14f, -14f, 2.4f, 5f),    // business_woman Guatemala City stop
+            floatArrayOf(-12f, -10f, 0.8f, 4f),   // doctor Guatemala City plaza
+            floatArrayOf(2f, -18f, -0.5f, 7f)     // runner_woman jogging near plaza
+        )
+        for (c in crew) {
+            if (VecMath.dist2D(c[0], c[1], camPos[0], camPos[2]) > 140f) continue
+            val v = c[3].toInt()
+            val jog = if (v == 7) 5.5f else 0f
+            val phase = if (v == 7) frameTimeSec * 7.5f else 0f
+            drawHumanCharacter(
+                x = c[0], z = c[1], headingRad = c[2],
+                walkPhase = phase, moveSpeed = jog,
+                shirtR = 0.8f, shirtG = 0.8f, shirtB = 0.8f,
+                hasCap = false,
+                variant = v
             )
         }
         for ((idx, a) in sim.animals.withIndex()) {
@@ -1833,7 +1909,7 @@ class SimRenderer(
         walkPhase: Float, moveSpeed: Float,
         shirtR: Float, shirtG: Float, shirtB: Float,
         hasCap: Boolean,
-        variant: Int = 0 // 0=Driver(casual_man), 1=casual_woman, 2=business_man, 3=soldier
+        variant: Int = 0 // 0=casual_man, 1=casual_woman, 2=business_man, 3=soldier, 4=doctor, 5=business_woman, 6=construction_worker, 7=runner_woman
     ) {
         val yDeg = headingRad * VecMath.RAD_TO_DEG
         drawShadowBlob(x, z, 0.9f, 0.9f, yDeg)
@@ -1842,6 +1918,10 @@ class SimRenderer(
             1 -> casualWomanModel
             2 -> businessManModel
             3 -> soldierModel
+            4 -> doctorModel
+            5 -> businessWomanModel
+            6 -> constructionWorkerModel
+            7 -> runnerWomanModel
             else -> driverModel
         }
         if (skinned != null) {
@@ -1931,6 +2011,8 @@ class SimRenderer(
         GLES20.glUniform1f(worldShader.uFogStart, 30f)
         GLES20.glUniform1f(worldShader.uFogEnd, 65f)
         GLES20.glUniform3fv(worldShader.uCameraPos, 1, camPos, 0)
+        GLES20.glUniform1f(worldShader.uWetness, 0f)
+        GLES20.glUniform1f(worldShader.uUltraQuality, 0.85f)
         GLES20.glUniform1i(worldShader.uTex, 0)
 
         // Floor
@@ -2010,6 +2092,8 @@ class SimRenderer(
         GLES20.glUniform1f(worldShader.uFogStart, 30f)
         GLES20.glUniform1f(worldShader.uFogEnd, 90f)
         GLES20.glUniform3fv(worldShader.uCameraPos, 1, camPos, 0)
+        GLES20.glUniform1f(worldShader.uWetness, 0.25f)
+        GLES20.glUniform1f(worldShader.uUltraQuality, 1.0f)
         GLES20.glUniform1i(worldShader.uTex, 0)
 
         // Showroom turntable floor

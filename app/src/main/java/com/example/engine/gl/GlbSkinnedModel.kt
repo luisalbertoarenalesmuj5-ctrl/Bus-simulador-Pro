@@ -108,14 +108,40 @@ class SkinnedShaderProgram {
             varying vec3 vWorldPos;
             varying vec3 vNormal;
             varying vec2 vTex;
+            vec3 acesHuman(vec3 x) {
+                const float a = 2.51;
+                const float b = 0.03;
+                const float c = 2.43;
+                const float d = 0.59;
+                const float e = 0.14;
+                return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+            }
+
             void main() {
                 vec4 texSample = (uUseTex > 0.5) ? texture2D(uTex, vTex) : vec4(1.0);
                 vec3 baseColor = uColorTint * texSample.rgb;
                 vec3 n = normalize(vNormal);
-                float ndl = max(dot(n, normalize(uLightDir)), 0.0);
+                vec3 l = normalize(uLightDir);
+                vec3 viewDir = normalize(uCameraPos - vWorldPos);
+
+                // Warm subsurface-style wrap diffuse so skin and clothing shade softly and naturally
+                float ndlWrap = clamp((dot(n, l) + 0.30) / 1.30, 0.0, 1.0);
                 float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-                vec3 ambient = uAmbientColor * mix(0.66, 1.08, hemi);
-                vec3 lit = baseColor * (ambient + uLightColor * ndl);
+                vec3 ambient = uAmbientColor * mix(vec3(0.62, 0.58, 0.54), vec3(1.02, 1.06, 1.14), hemi);
+                vec3 lit = baseColor * (ambient + uLightColor * ndlWrap * 1.04);
+
+                // Subtle skin/hair/fabric specular sheen
+                vec3 halfVec = normalize(l + viewDir);
+                float sheen = pow(max(dot(n, halfVec), 0.0), 16.0) * 0.14 * ndlWrap;
+                lit += uLightColor * sheen;
+
+                // Soft Fresnel rim backlight so human silhouettes read cleanly in 3D
+                float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
+                lit += mix(uFogColor, uLightColor, 0.35) * fresnel * 0.24 * hemi;
+
+                // ACES Filmic tone mapping
+                lit = acesHuman(lit * 1.06);
+
                 float dist = length(vWorldPos - uCameraPos);
                 float fogFactor = clamp((dist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);
                 lit = mix(lit, uFogColor, fogFactor * fogFactor);

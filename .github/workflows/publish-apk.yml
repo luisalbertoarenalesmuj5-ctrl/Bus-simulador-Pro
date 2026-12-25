@@ -7,6 +7,9 @@ on:
       - master
     paths:
       - "apk-distribution/app-debug.apk"
+      - ".github/workflows/publish-apk.yml"
+      - "app/src/**"
+      - "app/build.gradle.kts"
   workflow_dispatch:
 
 permissions:
@@ -23,6 +26,74 @@ jobs:
         with:
           lfs: true
 
+      - name: Check prebuilt APK availability
+        id: check_prebuilt
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="apk-distribution/app-debug.apk"
+          SHA_FILE="apk-distribution/app-debug.apk.sha256"
+
+          echo "Contents of apk-distribution/:"
+          ls -la apk-distribution/ 2>/dev/null || echo "(apk-distribution/ not present in repo)"
+
+          NEEDS_BUILD="true"
+          if [ -f "$APK" ] && [ -s "$APK" ] && [ -f "$SHA_FILE" ] && [ -s "$SHA_FILE" ]; then
+            if head -c 64 "$APK" | grep -q "version https://git-lfs.github.com/spec"; then
+              echo "Prebuilt APK is a Git LFS pointer; will build from source."
+            else
+              EXPECTED_SHA=$(awk '{print $1}' "$SHA_FILE" | head -n 1 | tr -d '[:space:]')
+              ACTUAL_SHA=$(sha256sum "$APK" | awk '{print $1}')
+              if [ -n "$EXPECTED_SHA" ] && [ "$EXPECTED_SHA" = "$ACTUAL_SHA" ]; then
+                echo "Valid prebuilt APK found ($ACTUAL_SHA)."
+                NEEDS_BUILD="false"
+              else
+                echo "Prebuilt APK checksum mismatch; will rebuild from source."
+              fi
+            fi
+          else
+            echo "Prebuilt APK missing or empty in repo; will build from source."
+          fi
+
+          echo "needs_build=${NEEDS_BUILD}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        if: steps.check_prebuilt.outputs.needs_build == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        if: steps.check_prebuilt.outputs.needs_build == 'true'
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        if: steps.check_prebuilt.outputs.needs_build == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK from source
+        if: steps.check_prebuilt.outputs.needs_build == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+          mkdir -p apk-distribution
+          cp app/build/outputs/apk/debug/app-debug.apk apk-distribution/app-debug.apk
+          (cd apk-distribution && sha256sum app-debug.apk > app-debug.apk.sha256)
+
       - name: Validate prebuilt APK and checksum
         id: validate
         shell: bash
@@ -31,16 +102,8 @@ jobs:
           APK="apk-distribution/app-debug.apk"
           SHA_FILE="apk-distribution/app-debug.apk.sha256"
 
-          echo "Contents of apk-distribution/:"
-          ls -la apk-distribution/ || true
-
           if [ ! -f "$APK" ] || [ ! -s "$APK" ]; then
             echo "ERROR: $APK is missing or empty."
-            exit 1
-          fi
-
-          if head -c 64 "$APK" | grep -q "version https://git-lfs.github.com/spec"; then
-            echo "ERROR: $APK is a Git LFS pointer instead of the real APK binary."
             exit 1
           fi
 
@@ -83,7 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           RELEASE_NOTES=$(cat <<EOF
-          Prebuilt native Android debug APK compiled in Google AI Studio.
+          Android debug APK for **Bus Simulator Pro**.
 
           - **Asset:** \`app-debug.apk\`
           - **Size:** ${SIZE_HUMAN} (${SIZE_BYTES} bytes)

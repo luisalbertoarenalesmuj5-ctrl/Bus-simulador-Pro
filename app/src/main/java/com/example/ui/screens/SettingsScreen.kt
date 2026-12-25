@@ -168,13 +168,15 @@ private fun OptionChip(label: String, selected: Boolean, modifier: Modifier, onC
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) QuetzalCyan else CockpitCard)
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(vertical = 12.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) Color(0xFF061519) else TextPrimary
+            color = if (selected) Color(0xFF061519) else TextPrimary,
+            maxLines = 1
         )
     }
 }

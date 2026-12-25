@@ -23,6 +23,8 @@ class WorldShaderProgram {
     val uAlpha: Int
     val uUseTex: Int
     val uEmissive: Int
+    val uWetness: Int
+    val uUltraQuality: Int
     val uTex: Int
 
     init {
@@ -45,6 +47,8 @@ class WorldShaderProgram {
         uAlpha = GLES20.glGetUniformLocation(programId, "uAlpha")
         uUseTex = GLES20.glGetUniformLocation(programId, "uUseTex")
         uEmissive = GLES20.glGetUniformLocation(programId, "uEmissive")
+        uWetness = GLES20.glGetUniformLocation(programId, "uWetness")
+        uUltraQuality = GLES20.glGetUniformLocation(programId, "uUltraQuality")
         uTex = GLES20.glGetUniformLocation(programId, "uTex")
     }
 
@@ -85,11 +89,23 @@ class WorldShaderProgram {
             uniform float uAlpha;
             uniform float uUseTex;
             uniform float uEmissive;
+            uniform float uWetness;
+            uniform float uUltraQuality;
             uniform sampler2D uTex;
             varying vec3 vWorldPos;
             varying vec3 vNormal;
             varying vec2 vTex;
             varying vec3 vColor;
+
+            vec3 acesToneMap(vec3 x) {
+                const float a = 2.51;
+                const float b = 0.03;
+                const float c = 2.43;
+                const float d = 0.59;
+                const float e = 0.14;
+                return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+            }
+
             void main() {
                 vec4 texSample = (uUseTex > 0.5) ? texture2D(uTex, vTex) : vec4(1.0);
                 vec3 baseColor = vColor * uColorTint * texSample.rgb;
@@ -97,23 +113,56 @@ class WorldShaderProgram {
                 if (outAlpha < 0.04) discard;
 
                 vec3 n = normalize(vNormal);
-                float ndl = max(dot(n, normalize(uLightDir)), 0.0);
-                // Hemisphere bounce for richer daylight shading on shadowed faces
-                float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-                vec3 ambient = uAmbientColor * mix(0.62, 1.08, hemi);
-                vec3 lit = baseColor * (ambient + uLightColor * ndl);
-
-                // Subtle rim specularity on vehicles/water facing upward or toward sun
+                vec3 l = normalize(uLightDir);
                 vec3 viewDir = normalize(uCameraPos - vWorldPos);
-                vec3 halfVec = normalize(normalize(uLightDir) + viewDir);
-                float spec = pow(max(dot(n, halfVec), 0.0), 18.0) * 0.14 * max(n.y, 0.2);
-                lit += uLightColor * spec * (1.0 - uEmissive);
 
-                vec3 finalRgb = mix(lit, baseColor * 1.15, uEmissive);
+                // Wet surfaces darken slightly (rain albedo absorption)
+                float wet = clamp(uWetness * max(n.y, 0.15), 0.0, 1.0);
+                baseColor *= mix(1.0, 0.72, wet * 0.65);
 
+                // Rich hemisphere sky/ground bounce lighting
+                float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+                vec3 groundBounce = uAmbientColor * vec3(0.56, 0.52, 0.46);
+                vec3 skyBounce = uAmbientColor * vec3(0.96, 1.04, 1.16);
+                vec3 ambient = mix(groundBounce, skyBounce, hemi);
+
+                // Softened wrapped sun diffuse + gentle opposite fill
+                float ndlRaw = dot(n, l);
+                float ndl = max(ndlRaw, 0.0);
+                float fill = max(-ndlRaw, 0.0) * 0.14 * hemi;
+                vec3 lit = baseColor * (ambient + uLightColor * (ndl * 1.06 + fill));
+
+                // Dual-lobe Blinn-Phong clearcoat specularity (sharper when wet / Ultra Pro)
+                vec3 halfVec = normalize(l + viewDir);
+                float ndh = max(dot(n, halfVec), 0.0);
+                float tightPow = mix(22.0, 52.0, max(uUltraQuality, wet));
+                float specTight = pow(ndh, tightPow) * mix(0.18, 0.48, max(wet, uUltraQuality * 0.42));
+                float specBroad = pow(ndh, 9.0) * mix(0.08, 0.18, wet);
+                float upMask = mix(0.32, 1.0, clamp(n.y * 0.7 + 0.3, 0.0, 1.0));
+                lit += uLightColor * (specTight + specBroad) * upMask * (1.0 - uEmissive);
+
+                // Subtle Fresnel sky reflection rim on vehicles, roofs, and architectural edges
+                float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.4);
+                float rimAmt = fresnel * mix(0.10, 0.28, max(uUltraQuality * 0.65, wet));
+                lit += uFogColor * rimAmt * hemi * (1.0 - uEmissive);
+
+                // Apply subtle emissive boost for headlights, windows, lamps, neon signs
+                vec3 finalRgb = mix(lit, baseColor * 1.24, uEmissive);
+
+                // Ultra Pro ACES Filmic tone mapping + micro-contrast grade
+                if (uUltraQuality > 0.2) {
+                    vec3 mapped = acesToneMap(finalRgb * mix(1.0, 1.08, uUltraQuality));
+                    float lum = dot(mapped, vec3(0.299, 0.587, 0.114));
+                    mapped = clamp(mix(vec3(lum), mapped, 1.08), 0.0, 1.0);
+                    finalRgb = mix(finalRgb, mapped, clamp(uUltraQuality, 0.0, 1.0));
+                }
+
+                // Height-aware aerial perspective fog
                 float dist = length(vWorldPos - uCameraPos);
-                float fogFactor = clamp((dist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);
-                finalRgb = mix(finalRgb, uFogColor, fogFactor * fogFactor);
+                float fogLinear = clamp((dist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);
+                float heightAtten = exp(-max(vWorldPos.y, 0.0) * 0.0085);
+                float fogFactor = clamp(fogLinear * fogLinear * mix(0.75, 1.08, heightAtten), 0.0, 1.0);
+                finalRgb = mix(finalRgb, uFogColor, fogFactor);
                 gl_FragColor = vec4(finalRgb, outAlpha);
             }
         """
@@ -156,6 +205,10 @@ class SkyShaderProgram {
     val uHorizonColor: Int
     val uSunColor: Int
     val uSunHeight: Int
+    val uSunAzimuth: Int
+    val uTime: Int
+    val uCloudDensity: Int
+    val uNightFactor: Int
 
     init {
         val vs = """
@@ -172,13 +225,81 @@ class SkyShaderProgram {
             uniform vec3 uHorizonColor;
             uniform vec3 uSunColor;
             uniform float uSunHeight;
+            uniform float uSunAzimuth;
+            uniform float uTime;
+            uniform float uCloudDensity;
+            uniform float uNightFactor;
             varying vec2 vUv;
+
+            float hash(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+
+            float vnoise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                float a = hash(i);
+                float b = hash(i + vec2(1.0, 0.0));
+                float c = hash(i + vec2(0.0, 1.0));
+                float d = hash(i + vec2(1.0, 1.0));
+                return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+            }
+
+            float fbm(vec2 p) {
+                float v = 0.0;
+                float a = 0.5;
+                for (int i = 0; i < 3; i++) {
+                    v += a * vnoise(p);
+                    p *= 2.05;
+                    a *= 0.5;
+                }
+                return v;
+            }
+
             void main() {
-                float h = clamp((vUv.y - 0.32) / 0.68, 0.0, 1.0);
-                vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.72));
-                float band = exp(-abs(vUv.y - max(0.36, uSunHeight)) * 12.0) * 0.28;
-                sky += uSunColor * band;
-                gl_FragColor = vec4(sky, 1.0);
+                float h = clamp((vUv.y - 0.30) / 0.70, 0.0, 1.0);
+                // Smooth Rayleigh-style zenith gradient
+                vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.62));
+
+                // Horizon atmospheric scattering glow band
+                float horizonGlow = exp(-abs(vUv.y - 0.34) * 9.5) * 0.24;
+                sky += mix(uSunColor, uHorizonColor, 0.45) * horizonGlow * (1.0 - uNightFactor * 0.55);
+
+                // Sun / Moon disc & Mie scattering halo
+                vec2 sunUv = vec2(uSunAzimuth, clamp(uSunHeight, 0.34, 0.88));
+                vec2 diff = (vUv - sunUv) * vec2(1.65, 1.0);
+                float d = length(diff);
+                float halo = exp(-d * 6.5) * 0.42 * (1.0 - uCloudDensity * 0.45);
+                float disc = smoothstep(0.048, 0.018, d) * (1.0 - uCloudDensity * 0.65);
+                vec3 discCol = mix(uSunColor * 1.45, vec3(0.84, 0.90, 1.0), uNightFactor * 0.85);
+                sky += uSunColor * halo + discCol * disc;
+
+                // Twinkling high-altitude stars at night
+                if (uNightFactor > 0.15 && vUv.y > 0.38) {
+                    vec2 starCell = floor(vUv * vec2(210.0, 115.0));
+                    float sr = hash(starCell);
+                    if (sr > 0.992) {
+                        float tw = 0.55 + 0.45 * sin(uTime * 2.5 + sr * 120.0);
+                        sky += vec3(0.88, 0.93, 1.0) * tw * uNightFactor * smoothstep(0.38, 0.72, vUv.y) * (1.0 - uCloudDensity * 0.85);
+                    }
+                }
+
+                // Soft drifting volumetric-style cloud layer
+                if (vUv.y > 0.34) {
+                    float elev = max(vUv.y - 0.28, 0.08);
+                    vec2 cp = vec2((vUv.x - 0.5) / elev * 0.85 + uTime * 0.012, 0.72 / elev);
+                    float n = fbm(cp * 2.4);
+                    float thresh = mix(0.56, 0.36, uCloudDensity);
+                    float cloudMask = smoothstep(thresh, thresh + 0.26, n);
+                    cloudMask *= smoothstep(0.34, 0.50, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+                    float cloudSun = clamp(0.45 + 0.55 * exp(-d * 3.2), 0.0, 1.0);
+                    vec3 cloudBase = mix(vec3(0.95, 0.96, 1.0), vec3(0.24, 0.28, 0.36), uCloudDensity * 0.75 + uNightFactor * 0.82);
+                    vec3 cloudLit = mix(cloudBase, uSunColor * 1.15, cloudSun * (1.0 - uNightFactor * 0.7) * 0.52);
+                    sky = mix(sky, cloudLit, cloudMask * mix(0.52, 0.84, uCloudDensity));
+                }
+
+                gl_FragColor = vec4(clamp(sky, 0.0, 1.0), 1.0);
             }
         """
         val v = compile(GLES20.GL_VERTEX_SHADER, vs)
@@ -192,12 +313,21 @@ class SkyShaderProgram {
         uHorizonColor = GLES20.glGetUniformLocation(programId, "uHorizonColor")
         uSunColor = GLES20.glGetUniformLocation(programId, "uSunColor")
         uSunHeight = GLES20.glGetUniformLocation(programId, "uSunHeight")
+        uSunAzimuth = GLES20.glGetUniformLocation(programId, "uSunAzimuth")
+        uTime = GLES20.glGetUniformLocation(programId, "uTime")
+        uCloudDensity = GLES20.glGetUniformLocation(programId, "uCloudDensity")
+        uNightFactor = GLES20.glGetUniformLocation(programId, "uNightFactor")
     }
 
     private fun compile(type: Int, src: String): Int {
         val s = GLES20.glCreateShader(type)
         GLES20.glShaderSource(s, src)
         GLES20.glCompileShader(s)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            Log.e("SkyShader", GLES20.glGetShaderInfoLog(s))
+        }
         return s
     }
 }
