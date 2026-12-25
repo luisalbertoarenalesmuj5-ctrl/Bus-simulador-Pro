@@ -86,6 +86,31 @@ class SimRenderer(
     private var supermarketModel: GlbModel? = null
     private var fountainPlazaModel: GlbModel? = null
 
+    // World & Guatemala Cultural Landmark GLBs (CC BY 4.0, vinish.dev)
+    private var colonialArcadeModel: GlbModel? = null
+    private var plazaBandstandModel: GlbModel? = null
+    private var paperBannersModel: GlbModel? = null
+    private var trajineraBoatModel: GlbModel? = null
+    private var stoneRuinHouseModel: GlbModel? = null
+    private var llamaModel: GlbModel? = null
+    private var classicCarModel: GlbModel? = null
+    private var eiffelTowerModel: GlbModel? = null
+    private var triumphalArchModel: GlbModel? = null
+    private var acropolisTempleModel: GlbModel? = null
+    private var romanForumModel: GlbModel? = null
+    private var greekTheatreModel: GlbModel? = null
+    private var brandenburgGateModel: GlbModel? = null
+    private var greatWallTowerModel: GlbModel? = null
+    private var cherryTreeModel: GlbModel? = null
+    private var tukTukModel: GlbModel? = null
+    private var greatPyramidModel: GlbModel? = null
+    private var sphinxStatueModel: GlbModel? = null
+    private var camelModel: GlbModel? = null
+    private var medinaGateModel: GlbModel? = null
+    private var petraFacadeModel: GlbModel? = null
+    private var sydneyBridgeModel: GlbModel? = null
+    private var harbourYachtModel: GlbModel? = null
+
     // Rural Animal GLBs
     private var cowModel: GlbModel? = null
     private var horseModel: GlbModel? = null
@@ -229,6 +254,31 @@ class SimRenderer(
         apartmentBlock02Model = GlbModel.loadFromAssets(context, "models/apartment_block_02.glb")
         supermarketModel = GlbModel.loadFromAssets(context, "models/supermarket.glb")
         fountainPlazaModel = GlbModel.loadFromAssets(context, "models/fountain_plaza.glb")
+
+        // World & Guatemala cultural landmarks (all continents, CC BY 4.0)
+        colonialArcadeModel = GlbModel.loadFromAssets(context, "models/colonial_arcade.glb")
+        plazaBandstandModel = GlbModel.loadFromAssets(context, "models/plaza_bandstand.glb")
+        paperBannersModel = GlbModel.loadFromAssets(context, "models/paper_banners.glb")
+        trajineraBoatModel = GlbModel.loadFromAssets(context, "models/trajinera_boat.glb")
+        stoneRuinHouseModel = GlbModel.loadFromAssets(context, "models/stone_ruin_house.glb")
+        llamaModel = GlbModel.loadFromAssets(context, "models/llama.glb")
+        classicCarModel = GlbModel.loadFromAssets(context, "models/classic_car.glb")
+        eiffelTowerModel = GlbModel.loadFromAssets(context, "models/eiffel_tower.glb")
+        triumphalArchModel = GlbModel.loadFromAssets(context, "models/triumphal_arch.glb")
+        acropolisTempleModel = GlbModel.loadFromAssets(context, "models/acropolis_temple.glb")
+        romanForumModel = GlbModel.loadFromAssets(context, "models/roman_forum.glb")
+        greekTheatreModel = GlbModel.loadFromAssets(context, "models/greek_theatre.glb")
+        brandenburgGateModel = GlbModel.loadFromAssets(context, "models/brandenburg_gate.glb")
+        greatWallTowerModel = GlbModel.loadFromAssets(context, "models/great_wall_tower.glb")
+        cherryTreeModel = GlbModel.loadFromAssets(context, "models/cherry_tree.glb")
+        tukTukModel = GlbModel.loadFromAssets(context, "models/tuk_tuk.glb")
+        greatPyramidModel = GlbModel.loadFromAssets(context, "models/great_pyramid.glb")
+        sphinxStatueModel = GlbModel.loadFromAssets(context, "models/sphinx_statue.glb")
+        camelModel = GlbModel.loadFromAssets(context, "models/camel.glb")
+        medinaGateModel = GlbModel.loadFromAssets(context, "models/medina_gate.glb")
+        petraFacadeModel = GlbModel.loadFromAssets(context, "models/petra_facade.glb")
+        sydneyBridgeModel = GlbModel.loadFromAssets(context, "models/sydney_bridge.glb")
+        harbourYachtModel = GlbModel.loadFromAssets(context, "models/harbour_yacht.glb")
 
         // Rural animals
         cowModel = GlbModel.loadFromAssets(context, "models/cow.glb")
@@ -1131,6 +1181,166 @@ class SimRenderer(
                 if (VecMath.dist2D(th[0], th[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, th[0], 0.02f, th[1], th[2], th[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
+            }
+        }
+
+        drawCulturalLandmarks(maxDist, nightFactor)
+    }
+
+    private fun drawCulturalLandmarks(maxDist: Float, nightFactor: Float) {
+        val farDist = maxDist * 1.9f
+
+        // --- GUATEMALA / AMÉRICAS (Colonial, Maya/Andean, Atitlán, Caribe) ---
+        colonialArcadeModel?.let { m ->
+            val items = arrayOf(floatArrayOf(-134f, -56f, 90f, 0.62f), floatArrayOf(160f, -290f, -90f, 0.60f))
+            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.45f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        plazaBandstandModel?.let { m ->
+            val items = arrayOf(
+                floatArrayOf(-198f, -76f, 0f, 0.56f),
+                floatArrayOf(-322f, -264f, 0f, 0.55f),
+                floatArrayOf(52f, 24f, 0f, 0.55f)
+            )
+            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.45f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        paperBannersModel?.let { m ->
+            val items = arrayOf(
+                floatArrayOf(-150f, -64f, 0f, 0.62f),
+                floatArrayOf(-160f, -76f, 90f, 0.62f),
+                floatArrayOf(-348f, 128f, 90f, 0.62f)
+            )
+            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.45f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        trajineraBoatModel?.let { m ->
+            val items = arrayOf(floatArrayOf(-408f, 114f, 25f, 0.78f), floatArrayOf(-416f, 134f, -18f, 0.78f))
+            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.55f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        stoneRuinHouseModel?.let { m ->
+            val items = arrayOf(floatArrayOf(-412f, -184f, 30f, 0.95f), floatArrayOf(48f, -304f, -20f, 0.95f))
+            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.72f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        llamaModel?.let { m ->
+            val items = arrayOf(floatArrayOf(-402f, -176f, 40f, 0.85f), floatArrayOf(-264f, 308f, -60f, 0.85f))
+            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.68f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        classicCarModel?.let { m ->
+            val items = arrayOf(floatArrayOf(-146f, -48f, 90f, 0.72f), floatArrayOf(340f, -22f, 0f, 0.72f))
+            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.58f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        tukTukModel?.let { m ->
+            val items = arrayOf(
+                floatArrayOf(-349f, 134f, -90f, 0.85f),
+                floatArrayOf(-171f, -49f, 180f, 0.85f),
+                floatArrayOf(-304f, 430f, 90f, 0.85f)
+            )
+            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.68f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+
+        // --- EUROPA (Valle Noreste: París, Roma, Atenas, Berlín) ---
+        eiffelTowerModel?.let { m ->
+            if (VecMath.dist2D(228f, -148f, camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, 228f, 0.22f, -148f, 0f, 0.24f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        triumphalArchModel?.let { m ->
+            if (VecMath.dist2D(172f, -148f, camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, 172f, 0.30f, -148f, 0f, 0.38f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        brandenburgGateModel?.let { m ->
+            if (VecMath.dist2D(248f, -96f, camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, 248f, 0.32f, -96f, 90f, 0.42f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        acropolisTempleModel?.let { m ->
+            if (VecMath.dist2D(218f, -218f, camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, 218f, 0.34f, -218f, 12f, 0.42f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        romanForumModel?.let { m ->
+            if (VecMath.dist2D(170f, -206f, camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, 170f, 0.26f, -206f, -15f, 0.32f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        greekTheatreModel?.let { m ->
+            if (VecMath.dist2D(274f, -184f, camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, 274f, 0.20f, -184f, 30f, 0.38f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+
+        // --- ASIA (Valle Noroeste: Gran Muralla China & Sakura Japón) ---
+        greatWallTowerModel?.let { m ->
+            if (VecMath.dist2D(-116f, -148f, camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, -116f, 4.6f, -148f, 8f, 0.78f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        cherryTreeModel?.let { m ->
+            val trees = arrayOf(
+                floatArrayOf(-100f, -132f, 0f, 1.0f),
+                floatArrayOf(-132f, -136f, 60f, 0.95f),
+                floatArrayOf(-54f, 18f, 120f, 0.92f),
+                floatArrayOf(118f, -286f, 40f, 1.0f),
+                floatArrayOf(166f, -242f, 180f, 0.95f)
+            )
+            for (t in trees) if (VecMath.dist2D(t[0], t[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, t[0], 0.72f, t[1], t[2], t[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+
+        // --- ÁFRICA Y MEDIO ORIENTE (Valle Sureste: Egipto, Marruecos, Petra) ---
+        greatPyramidModel?.let { m ->
+            if (VecMath.dist2D(212f, 198f, camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, 212f, 0.38f, 198f, 0f, 0.26f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        sphinxStatueModel?.let { m ->
+            if (VecMath.dist2D(168f, 166f, camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, 168f, 0.38f, 166f, -90f, 0.48f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        camelModel?.let { m ->
+            val camels = arrayOf(floatArrayOf(158f, 184f, 25f, 0.85f), floatArrayOf(172f, 192f, -35f, 0.85f))
+            for (c in camels) if (VecMath.dist2D(c[0], c[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, c[0], 0.68f, c[1], c[2], c[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        medinaGateModel?.let { m ->
+            if (VecMath.dist2D(248f, 112f, camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, 248f, 0.56f, 112f, 90f, 0.72f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        petraFacadeModel?.let { m ->
+            if (VecMath.dist2D(286f, 152f, camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, 286f, 0.38f, 152f, -90f, 0.48f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+
+        // --- OCEANÍA / LAGO DE ATITLÁN (Puente de Sídney & Veleros) ---
+        sydneyBridgeModel?.let { m ->
+            if (VecMath.dist2D(-448f, 52f, camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, -448f, 0.22f, 52f, 90f, 0.36f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        harbourYachtModel?.let { m ->
+            val yachts = arrayOf(floatArrayOf(-456f, 126f, 35f, 0.85f), floatArrayOf(-428f, 168f, -40f, 0.85f))
+            for (y in yachts) if (VecMath.dist2D(y[0], y[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, y[0], 0.52f, y[1], y[2], y[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
             }
         }
     }

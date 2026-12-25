@@ -152,7 +152,7 @@ fun SettingsScreen(
                     }
                 }
                 Text(
-                    text = "Créditos 3D: Autobuses, vehículos, personajes, animales, árboles, edificios y mobiliario por vinish.dev (CC BY 4.0)",
+                    text = "Créditos 3D: Autobuses, vehículos, personajes, animales, árboles, edificios, mobiliario y monumentos culturales mundiales por vinish.dev (CC BY 4.0)",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
