@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.net.HttpURLConnection
+import java.net.URI
 
 plugins {
   alias(libs.plugins.android.application)
@@ -142,3 +144,52 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
 }
+
+// Automatically fetches any missing CC BY 4.0 3D GLB models from models.vinish.dev
+// so the GitHub repository stays lightweight (~3 MB) without losing any 3D assets.
+val modelsAssetDir = layout.projectDirectory.dir("src/main/assets/models").asFile
+val download3dModels =
+  tasks.register("download3dModels") {
+    val dir = modelsAssetDir
+    val manifest = File(dir, "manifest.tsv")
+    doLast {
+      if (!manifest.exists()) return@doLast
+      dir.mkdirs()
+      manifest.readLines().forEach { raw ->
+        val line = raw.trim()
+        if (line.isEmpty() || line.startsWith("#")) return@forEach
+        val parts = line.split('\t')
+        if (parts.size < 2) return@forEach
+        val target = File(dir, parts[0].trim())
+        if (target.exists() && target.length() > 1024L) return@forEach
+        val url = URI(parts[1].trim()).toURL()
+        val conn =
+          (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 30000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+          }
+        try {
+          if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+            val tmp = File(dir, "${parts[0].trim()}.tmp")
+            conn.inputStream.use { input ->
+              tmp.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (tmp.length() > 1024L) {
+              tmp.renameTo(target)
+            } else {
+              tmp.delete()
+            }
+          }
+        } catch (e: Exception) {
+          logger.warn("Could not download ${parts[0]}: ${e.message}")
+        } finally {
+          conn.disconnect()
+        }
+      }
+    }
+  }
+
+tasks.named("preBuild") { dependsOn(download3dModels) }
+
