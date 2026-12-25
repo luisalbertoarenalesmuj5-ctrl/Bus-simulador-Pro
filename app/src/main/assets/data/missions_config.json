@@ -1,0 +1,88 @@
+{
+  "missions": [
+    {
+      "id": "r_gt_antigua",
+      "title": "Expreso Colonial",
+      "originId": "guatemala_city",
+      "destinationId": "antigua",
+      "distanceKm": 3.8,
+      "estMinutes": 3,
+      "passengers": 18,
+      "reward": 1150,
+      "xpReward": 120,
+      "difficulty": "Fácil"
+    },
+    {
+      "id": "r_gt_escuintla",
+      "title": "Corredor Autopista Sur",
+      "originId": "guatemala_city",
+      "destinationId": "escuintla",
+      "distanceKm": 5.2,
+      "estMinutes": 4,
+      "passengers": 26,
+      "reward": 1580,
+      "xpReward": 165,
+      "difficulty": "Fácil"
+    },
+    {
+      "id": "r_antigua_atitlan",
+      "title": "Ruta Turística Atitlán",
+      "originId": "antigua",
+      "destinationId": "panajachel",
+      "distanceKm": 6.4,
+      "estMinutes": 5,
+      "passengers": 22,
+      "reward": 2150,
+      "xpReward": 220,
+      "difficulty": "Media"
+    },
+    {
+      "id": "r_escuintla_aduana",
+      "title": "Servicio Aduana Sur",
+      "originId": "escuintla",
+      "destinationId": "pedro_alvarado",
+      "distanceKm": 4.9,
+      "estMinutes": 4,
+      "passengers": 24,
+      "reward": 1890,
+      "xpReward": 200,
+      "difficulty": "Media"
+    },
+    {
+      "id": "r_atitlan_xela",
+      "title": "Travesía del Altiplano",
+      "originId": "panajachel",
+      "destinationId": "quetzaltenango",
+      "distanceKm": 5.8,
+      "estMinutes": 5,
+      "passengers": 30,
+      "reward": 2480,
+      "xpReward": 260,
+      "difficulty": "Difícil"
+    },
+    {
+      "id": "r_gt_xela",
+      "title": "Pullman Directo Occidente",
+      "originId": "guatemala_city",
+      "destinationId": "quetzaltenango",
+      "distanceKm": 9.4,
+      "estMinutes": 7,
+      "passengers": 38,
+      "reward": 3650,
+      "xpReward": 350,
+      "difficulty": "Difícil"
+    },
+    {
+      "id": "r_gt_aduana",
+      "title": "Ruta Fronteriza Internacional",
+      "originId": "guatemala_city",
+      "destinationId": "pedro_alvarado",
+      "distanceKm": 8.6,
+      "estMinutes": 6,
+      "passengers": 34,
+      "reward": 3200,
+      "xpReward": 310,
+      "difficulty": "Media"
+    }
+  ]
+}

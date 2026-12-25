@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">Bus Simulator Pro</string>
+    <string name="app_subtitle">WORLD EDITION</string>
+    <string name="stage_badge">ETAPA 1 • GUATEMALA</string>
+    <string name="menu_play">JUGAR</string>
+    <string name="menu_routes">VIAJES Y RUTAS</string>
+    <string name="menu_garage">GARAJE Y FLOTA</string>
+    <string name="menu_world_map">MAPA MUNDIAL</string>
+    <string name="menu_company">EMPRESA</string>
+    <string name="menu_settings">AJUSTES</string>
+    <string name="hud_enter_bus">SUBIR</string>
+    <string name="hud_exit_bus">BAJAR</string>
+    <string name="hud_interact">INTERACTUAR</string>
+    <string name="hud_run">CORRER</string>
+    <string name="hud_door_open">CERRAR PUERTA</string>
+    <string name="hud_door_close">ABRIR PUERTA</string>
+    <string name="hud_board">ABORDAR</string>
+    <string name="hud_unload">BAJAR PASAJ.</string>
+    <string name="hud_refuel">RECARGAR</string>
+    <string name="hud_repair">REPARAR</string>
+    <string name="hud_lights">FAROS</string>
+    <string name="hud_hazard">INTERM.</string>
+    <string name="hud_wipers">LIMPIA</string>
+    <string name="hud_horn">CLAXON</string>
+    <string name="hud_camera">CÁMARA</string>
+    <string name="hud_pause">PAUSA</string>
+    <string name="hud_menu">MENÚ</string>
+    <string name="hud_throttle">ACEL.</string>
+    <string name="hud_brake">FRENO</string>
+    <string name="garage_title">GARAJE Y PERSONALIZACIÓN</string>
+    <string name="company_title">EMPRESA DE TRANSPORTE</string>
+    <string name="world_map_title">MAPA MUNDIAL INTERACTIVO</string>
+    <string name="settings_title">CONFIGURACIÓN DEL SIMULADOR</string>
+    <string name="routes_title">TERMINAL Y CONTRATOS DE VIAJE</string>
+</resources>

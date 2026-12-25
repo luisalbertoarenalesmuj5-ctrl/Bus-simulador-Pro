@@ -1,0 +1,6 @@
+{
+  "name": "Bus Simulator Pro",
+  "description": "Simulador 3D de autobuses de mundo abierto en modo horizontal. Etapa 1: Guatemala completa con conducción realista, conductor humano 3D explorable, clima dinámico, tráfico y gestión de empresa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

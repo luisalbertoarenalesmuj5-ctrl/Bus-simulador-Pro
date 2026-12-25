@@ -1,0 +1,154 @@
+{
+  "stages": [
+    {
+      "stageNumber": 1,
+      "continent": "América del Norte / Centroamérica",
+      "title": "Etapa 1: Guatemala",
+      "countries": ["Guatemala"],
+      "playable": true,
+      "summary": "6 ciudades y puntos fronterizos explorables: Ciudad de Guatemala, Antigua, Lago Atitlán, Escuintla, Quetzaltenango y Aduana Pedro de Alvarado.",
+      "mapX": 0.255,
+      "mapY": 0.505
+    },
+    {
+      "stageNumber": 2,
+      "continent": "Centroamérica",
+      "title": "Etapa 2: Centroamérica",
+      "countries": ["Belice", "El Salvador", "Honduras", "Nicaragua", "Costa Rica", "Panamá"],
+      "playable": false,
+      "summary": "Expansión regional con cruces fronterizos y carretera Panamericana.",
+      "mapX": 0.285,
+      "mapY": 0.555
+    },
+    {
+      "stageNumber": 3,
+      "continent": "América del Norte",
+      "title": "Etapa 3: México, EE. UU. y Canadá",
+      "countries": ["México", "Estados Unidos", "Canadá"],
+      "playable": false,
+      "summary": "Autopistas interestatales, grandes terminales urbanas y cordilleras del norte.",
+      "mapX": 0.20,
+      "mapY": 0.32
+    },
+    {
+      "stageNumber": 4,
+      "continent": "América del Sur",
+      "title": "Etapa 4: Sudamérica",
+      "countries": ["Colombia", "Perú", "Ecuador", "Brasil", "Argentina", "Chile"],
+      "playable": false,
+      "summary": "Rutas andinas, selva amazónica y corredores del Cono Sur.",
+      "mapX": 0.33,
+      "mapY": 0.72
+    },
+    {
+      "stageNumber": 5,
+      "continent": "Europa y África",
+      "title": "Etapa 5: Europa y África",
+      "countries": ["España", "Francia", "Italia", "Alemania", "Marruecos", "Egipto", "Sudáfrica"],
+      "playable": false,
+      "summary": "Autobahns europeos, pasos alpinos y rutas del norte y sur de África.",
+      "mapX": 0.53,
+      "mapY": 0.34
+    },
+    {
+      "stageNumber": 6,
+      "continent": "Asia y Oceanía",
+      "title": "Etapa 6: Asia y Oceanía",
+      "countries": ["Japón", "Corea del Sur", "Tailandia", "India", "Australia", "Nueva Zelanda"],
+      "playable": false,
+      "summary": "Metrópolis costeras, autopistas nocturnas y rutas transcontinentales.",
+      "mapX": 0.77,
+      "mapY": 0.41
+    },
+    {
+      "stageNumber": 7,
+      "continent": "Antártida",
+      "title": "Etapa 7: Expansión Mundial",
+      "countries": ["Bases Antárticas", "Islas Globales"],
+      "playable": false,
+      "summary": "Expediciones polares especiales con vehículos preparados para nieve extrema.",
+      "mapX": 0.56,
+      "mapY": 0.89
+    }
+  ],
+  "cities": [
+    {
+      "id": "guatemala_city",
+      "name": "Ciudad de Guatemala",
+      "shortName": "Capital",
+      "region": "Central • Zona 1 / 10",
+      "description": "Terminal Central, rascacielos modernos, gasolinera, taller mecánico y oficina principal.",
+      "x": 0.0,
+      "z": 0.0,
+      "hasGasStation": true,
+      "hasWorkshop": true,
+      "hasBorderControl": false,
+      "biome": "URBAN"
+    },
+    {
+      "id": "antigua",
+      "name": "Antigua Guatemala",
+      "shortName": "Antigua",
+      "region": "Sacatepéquez",
+      "description": "Avenida colonial, Arco de Santa Catalina, mercado artesanal y vista al Volcán de Agua.",
+      "x": -180.0,
+      "z": -40.0,
+      "hasGasStation": true,
+      "hasWorkshop": false,
+      "hasBorderControl": false,
+      "biome": "COLONIAL"
+    },
+    {
+      "id": "panajachel",
+      "name": "Lago de Atitlán",
+      "shortName": "Panajachel",
+      "region": "Sololá • Altiplano",
+      "description": "Carretera escénica de montaña con muelle frente al lago, comedor típico y volcanes.",
+      "x": -360.0,
+      "z": 120.0,
+      "hasGasStation": true,
+      "hasWorkshop": false,
+      "hasBorderControl": false,
+      "biome": "LAKE"
+    },
+    {
+      "id": "escuintla",
+      "name": "Escuintla",
+      "shortName": "Escuintla",
+      "region": "Costa Sur",
+      "description": "Autopista rápida al sur, retén policial de tránsito, palmeras, gasolinera y taller.",
+      "x": 20.0,
+      "z": 240.0,
+      "hasGasStation": true,
+      "hasWorkshop": true,
+      "hasBorderControl": false,
+      "biome": "COASTAL"
+    },
+    {
+      "id": "pedro_alvarado",
+      "name": "Frontera Pedro de Alvarado",
+      "shortName": "Aduana Sur",
+      "region": "Jutiapa • Frontera",
+      "description": "Aduana internacional, barrera de control, puesto militar ficticio y conexión futura a Etapa 2.",
+      "x": 210.0,
+      "z": 310.0,
+      "hasGasStation": true,
+      "hasWorkshop": false,
+      "hasBorderControl": true,
+      "biome": "BORDER"
+    },
+    {
+      "id": "quetzaltenango",
+      "name": "Quetzaltenango (Xela)",
+      "shortName": "Xela",
+      "region": "Occidente • Altiplano",
+      "description": "Clima fresco de montaña, pinos, terminal occidental, escuela y parque central.",
+      "x": -220.0,
+      "z": 280.0,
+      "hasGasStation": true,
+      "hasWorkshop": true,
+      "hasBorderControl": false,
+      "biome": "HIGHLAND"
+    }
+  ]
+}

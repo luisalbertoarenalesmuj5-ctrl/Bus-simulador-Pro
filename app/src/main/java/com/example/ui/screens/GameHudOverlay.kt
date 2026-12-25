@@ -1,0 +1,782 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.DoorSliding
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.ActiveMissionState
+import com.example.data.model.CameraMode
+import com.example.data.model.CityDef
+import com.example.data.model.ControlStyle
+import com.example.data.model.GameScreen
+import com.example.data.model.HudSnapshot
+import com.example.data.model.InteractionKind
+import com.example.data.model.PlayerMode
+import com.example.data.model.SimSettings
+import com.example.data.model.WeatherType
+import com.example.engine.world.RoadSeg
+import com.example.ui.SimViewModel
+import com.example.ui.components.ArrowSteeringButtons
+import com.example.ui.components.GuatemalaMinimap
+import com.example.ui.components.PedalControl
+import com.example.ui.components.RearViewMirrorHud
+import com.example.ui.components.TouchSteeringWheel
+import com.example.ui.components.VirtualJoystick
+import com.example.ui.theme.CockpitPanel
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HighwayAmber
+import com.example.ui.theme.QuetzalCyan
+import com.example.ui.theme.RouteEmerald
+import com.example.ui.theme.SignalCrimson
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+
+@Composable
+fun GameHudOverlay(
+    hud: HudSnapshot,
+    credits: Int,
+    settings: SimSettings,
+    activeMission: ActiveMissionState?,
+    isPaused: Boolean,
+    roads: List<RoadSeg>,
+    cities: List<CityDef>,
+    vm: SimViewModel
+) {
+    var showEnvPanel by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        // Cockpit rear-view mirrors when in Interior camera
+        if (hud.playerMode == PlayerMode.DRIVING && hud.cameraMode == CameraMode.COCKPIT && settings.showMirrors) {
+            RearViewMirrorHud(
+                isLeft = true,
+                hud = hud,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(bottom = 110.dp)
+            )
+            RearViewMirrorHud(
+                isLeft = false,
+                hud = hud,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(bottom = 110.dp)
+            )
+        }
+
+        // Top Bar: Minimap / Telemetry / Quick Actions
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            // Left: Minimap + Mission badge
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (settings.showMinimap && hud.playerMode != PlayerMode.IN_INTERIOR) {
+                    GuatemalaMinimap(
+                        hud = hud,
+                        roads = roads,
+                        cities = cities,
+                        modifier = Modifier.clickable { vm.navigateTo(GameScreen.WORLD_MAP) }
+                    )
+                } else if (hud.playerMode == PlayerMode.IN_INTERIOR) {
+                    HudPill(
+                        icon = Icons.Default.Home,
+                        text = hud.interiorName.ifBlank { "Interior" },
+                        accent = HighwayAmber
+                    )
+                }
+                if (activeMission != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CockpitPanel)
+                            .border(1.dp, RouteEmerald.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Default.People, contentDescription = null, tint = RouteEmerald, modifier = Modifier.size(14.dp))
+                        Text(
+                            text = if (activeMission.passengersPickedUp) {
+                                "${activeMission.destinationCity.shortName} • ${hud.gpsDistanceM.toInt()} m"
+                            } else {
+                                "Abordar: ${hud.boardingProgress}/${activeMission.contract.passengers}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
+
+            // Center: Status Banner / Clock / Fuel / Damage / Credits
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(CockpitPanel)
+                        .border(1.dp, GlassBorder, RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val hr = hud.timeOfDay.toInt()
+                    val mn = ((hud.timeOfDay - hr) * 60).toInt()
+                    Text(
+                        text = "%02d:%02d".format(hr, mn),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary
+                    )
+                    Text("•", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = hud.weather.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = QuetzalCyan
+                    )
+                    Text("•", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = "Q$credits",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HighwayAmber
+                    )
+                    if (hud.playerMode == PlayerMode.DRIVING) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Icon(Icons.Default.LocalGasStation, contentDescription = "Combustible", tint = if (hud.fuelRatio < 0.25f) SignalCrimson else HighwayAmber, modifier = Modifier.size(13.dp))
+                            Text("${(hud.fuelRatio * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                        }
+                        if (hud.damageRatio > 0.02f) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Icon(Icons.Default.Build, contentDescription = "Daño", tint = SignalCrimson, modifier = Modifier.size(13.dp))
+                                Text("${(hud.damageRatio * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = SignalCrimson)
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = hud.statusBanner.isNotBlank(), enter = fadeIn(), exit = fadeOut()) {
+                    Text(
+                        text = hud.statusBanner,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xE00F1722))
+                            .border(1.dp, QuetzalCyan.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+
+                if (hud.checkpointAlert) {
+                    Text(
+                        text = "CONTROL DE ADUANA • DETENTE E INTERACTÚA",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF1A0900),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(HighwayAmber)
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            // Right: Utility buttons (Weather/Time, Camera, Map, Pause)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HudIconCircle(
+                    icon = Icons.Default.Cloud,
+                    desc = "Clima y hora",
+                    active = showEnvPanel,
+                    accent = QuetzalCyan,
+                    onClick = { showEnvPanel = !showEnvPanel },
+                    tag = "hud_weather_button"
+                )
+                if (hud.playerMode == PlayerMode.DRIVING) {
+                    HudIconCircle(
+                        icon = Icons.Default.Cameraswitch,
+                        desc = "Cambiar cámara",
+                        active = hud.cameraMode == CameraMode.COCKPIT,
+                        accent = HighwayAmber,
+                        onClick = { vm.simulation.cycleCamera() },
+                        tag = "hud_camera_button"
+                    )
+                }
+                HudIconCircle(
+                    icon = Icons.Default.Map,
+                    desc = "Mapa",
+                    active = false,
+                    accent = RouteEmerald,
+                    onClick = { vm.navigateTo(GameScreen.WORLD_MAP) },
+                    tag = "hud_map_button"
+                )
+                HudIconCircle(
+                    icon = Icons.Default.Pause,
+                    desc = "Pausa",
+                    active = isPaused,
+                    accent = TextPrimary,
+                    onClick = { vm.setPaused(true) },
+                    tag = "hud_pause_button"
+                )
+            }
+        }
+
+        // Quick Environment Switcher Popover (Weather + Day/Night)
+        AnimatedVisibility(
+            visible = showEnvPanel,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 54.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(230.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CockpitPanel)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("CLIMA DINÁMICO", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    WeatherType.entries.forEach { w ->
+                        val sel = hud.weather == w
+                        Text(
+                            text = w.label.take(4),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (sel) Color(0xFF061519) else TextPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (sel) QuetzalCyan else Color(0xFF1E2D3D))
+                                .clickable { vm.setWeather(w) }
+                                .padding(vertical = 6.dp)
+                                .then(Modifier.padding(horizontal = 4.dp))
+                        )
+                    }
+                }
+                Text("HORA DEL DÍA", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("06h" to 6.5f, "12h" to 12f, "17h" to 17.5f, "22h" to 22f).forEach { (lbl, h) ->
+                        Text(
+                            text = lbl,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1E2D3D))
+                                .clickable { vm.setTimeOfDay(h) }
+                                .padding(vertical = 6.dp, horizontal = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Context Action Glowing Pill (Enter Building, Board Bus, Refuel, Repair, Aduana)
+        if (hud.prompt.kind != InteractionKind.NONE) {
+            Button(
+                onClick = { vm.simulation.performContextAction() },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = HighwayAmber,
+                    contentColor = Color(0xFF1E1000)
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 84.dp)
+                    .height(50.dp)
+                    .testTag("context_action_button")
+            ) {
+                Icon(Icons.Default.TouchApp, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Column {
+                    Text(
+                        text = hud.prompt.label + if (hud.prompt.cost > 0) " (Q${hud.prompt.cost})" else "",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (hud.prompt.detail.isNotBlank()) {
+                        Text(hud.prompt.detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp))
+                    }
+                }
+            }
+        }
+
+        // Bottom Area: Driving Controls OR On-Foot / Interior Controls
+        if (hud.playerMode == PlayerMode.DRIVING) {
+            DrivingBottomControls(hud, settings, vm, modifier = Modifier.align(Alignment.BottomCenter))
+        } else {
+            OnFootBottomControls(hud, vm, modifier = Modifier.align(Alignment.BottomCenter))
+        }
+
+        // Pause Overlay Dialog
+        if (isPaused) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xAA060B11)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(340.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(CockpitPanel)
+                        .border(1.5.dp, QuetzalCyan.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("SIMULADOR EN PAUSA", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
+                    Text(hud.nearestCityName, style = MaterialTheme.typography.bodyMedium, color = QuetzalCyan)
+                    Button(
+                        onClick = { vm.setPaused(false) },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RouteEmerald, contentColor = Color(0xFF041A0C))
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("CONTINUAR", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { vm.navigateTo(GameScreen.GARAGE) },
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) { Text("GARAJE", style = MaterialTheme.typography.labelMedium) }
+                        OutlinedButton(
+                            onClick = { vm.navigateTo(GameScreen.SETTINGS) },
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) { Text("AJUSTES", style = MaterialTheme.typography.labelMedium) }
+                    }
+                    OutlinedButton(
+                        onClick = { vm.navigateTo(GameScreen.MENU) },
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) { Text("MENÚ PRINCIPAL", style = MaterialTheme.typography.labelMedium, color = HighwayAmber) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrivingBottomControls(
+    hud: HudSnapshot,
+    settings: SimSettings,
+    vm: SimViewModel,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Left: Steering Wheel / Arrow buttons + Turn signals
+        Column(
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HudIconCircle(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    desc = "Direccional izquierda",
+                    active = hud.leftSignal && hud.signalBlinkOn,
+                    accent = HighwayAmber,
+                    onClick = { vm.simulation.toggleLeftSignal() },
+                    tag = "signal_left_button"
+                )
+                HudIconCircle(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    desc = "Direccional derecha",
+                    active = hud.rightSignal && hud.signalBlinkOn,
+                    accent = HighwayAmber,
+                    onClick = { vm.simulation.toggleRightSignal() },
+                    tag = "signal_right_button"
+                )
+                HudIconCircle(
+                    icon = Icons.Default.Warning,
+                    desc = "Intermitentes",
+                    active = hud.hazardsOn,
+                    accent = SignalCrimson,
+                    onClick = { vm.simulation.toggleHazards() },
+                    tag = "hazard_button"
+                )
+                HudIconCircle(
+                    icon = Icons.Default.LightMode,
+                    desc = "Faros",
+                    active = hud.lightsOn,
+                    accent = Color(0xFFFDE047),
+                    onClick = { vm.simulation.toggleLights() },
+                    tag = "lights_button"
+                )
+            }
+            if (settings.controlStyle == ControlStyle.WHEEL) {
+                TouchSteeringWheel(
+                    currentSteer = hud.steerAngle,
+                    onSteerChange = { vm.controls.steer = it }
+                )
+            } else {
+                ArrowSteeringButtons(onSteerChange = { vm.controls.steer = it })
+            }
+        }
+
+        // Center: Digital Speedometer + RPM + Gear + Quick Cabin Switches
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HudIconCircle(
+                    icon = Icons.Default.DoorSliding,
+                    desc = "Abrir o cerrar puerta",
+                    active = hud.doorOpen,
+                    accent = RouteEmerald,
+                    onClick = { vm.simulation.toggleDoor() },
+                    tag = "door_button"
+                )
+                HudIconCircle(
+                    icon = Icons.Default.WaterDrop,
+                    desc = "Limpiaparabrisas",
+                    active = hud.wipersOn,
+                    accent = QuetzalCyan,
+                    onClick = { vm.simulation.toggleWipers() },
+                    tag = "wipers_button"
+                )
+                // Hold-to-honk horn button
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (hud.hornActive) HighwayAmber else CockpitPanel)
+                        .border(1.5.dp, if (hud.hornActive) Color.White else GlassBorder, CircleShape)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onPress = {
+                                    vm.controls.hornPressed = true
+                                    tryAwaitRelease()
+                                    vm.controls.hornPressed = false
+                                }
+                            )
+                        }
+                        .testTag("horn_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Campaign,
+                        contentDescription = "Claxon",
+                        tint = if (hud.hornActive) Color(0xFF1F1100) else TextPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                // Exit Bus to walk as 3D Driver!
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(QuetzalCyan.copy(alpha = 0.22f))
+                        .border(1.5.dp, QuetzalCyan, RoundedCornerShape(50))
+                        .clickable { vm.simulation.toggleEnterExitBus() }
+                        .padding(horizontal = 12.dp)
+                        .testTag("exit_bus_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = "Bajar del autobús", tint = QuetzalCyan, modifier = Modifier.size(18.dp))
+                    Text("BAJAR", style = MaterialTheme.typography.labelMedium, color = QuetzalCyan)
+                }
+            }
+
+            // Instrument Cluster Pill
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CockpitPanel)
+                    .border(1.5.dp, GlassBorder, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "${hud.speedKmh.toInt()}",
+                        style = MaterialTheme.typography.displayMedium.copy(fontSize = 30.sp),
+                        color = TextPrimary
+                    )
+                    Text("KM/H", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = QuetzalCyan)
+                }
+                Column(modifier = Modifier.width(68.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("RPM", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TextSecondary)
+                    LinearProgressIndicator(
+                        progress = { hud.rpmRatio.coerceIn(0f, 1f) },
+                        color = if (hud.rpmRatio > 0.82f) SignalCrimson else HighwayAmber,
+                        trackColor = Color(0xFF1F2B38),
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                    )
+                    Text(
+                        text = hud.cameraMode.label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        color = TextSecondary
+                    )
+                }
+                // Gear badge (+ shift buttons if manual)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!settings.autoGearbox) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1E2D3D))
+                                .clickable { vm.simulation.shiftGearDown() },
+                            contentAlignment = Alignment.Center
+                        ) { Text("-", color = TextPrimary, fontWeight = FontWeight.Bold) }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(width = 36.dp, height = 36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (hud.gear.label == "R") SignalCrimson else QuetzalCyan)
+                            .testTag("gear_badge"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = hud.gear.label,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color(0xFF061519),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (!settings.autoGearbox) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1E2D3D))
+                                .clickable { vm.simulation.shiftGearUp() },
+                            contentAlignment = Alignment.Center
+                        ) { Text("+", color = TextPrimary, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+
+        // Right: Brake & Throttle Pedals
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PedalControl(
+                label = "FRENO",
+                isThrottle = false,
+                onValueChange = { vm.controls.brake = it }
+            )
+            PedalControl(
+                label = "ACEL.",
+                isThrottle = true,
+                onValueChange = { vm.controls.throttle = it }
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnFootBottomControls(
+    hud: HudSnapshot,
+    vm: SimViewModel,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        VirtualJoystick(
+            onMove = { x, y ->
+                vm.controls.joyX = x
+                vm.controls.joyY = y
+            }
+        )
+
+        // Energy bar center
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(CockpitPanel)
+                .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = if (hud.playerMode == PlayerMode.IN_INTERIOR) "EXPLORANDO INTERIOR" else "CONDUCTOR A PIE",
+                style = MaterialTheme.typography.labelSmall,
+                color = QuetzalCyan
+            )
+            Spacer(Modifier.height(4.dp))
+            LinearProgressIndicator(
+                progress = { hud.energyRatio },
+                color = RouteEmerald,
+                trackColor = Color(0xFF1F2B38),
+                modifier = Modifier.width(120.dp).height(6.dp).clip(RoundedCornerShape(3.dp))
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+            // Run hold button
+            Box(
+                modifier = Modifier
+                    .size(62.dp)
+                    .clip(CircleShape)
+                    .background(CockpitPanel)
+                    .border(2.dp, HighwayAmber, CircleShape)
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                vm.controls.runPressed = true
+                                tryAwaitRelease()
+                                vm.controls.runPressed = false
+                            }
+                        )
+                    }
+                    .testTag("run_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.DirectionsRun, contentDescription = "Correr", tint = HighwayAmber, modifier = Modifier.size(24.dp))
+                    Text("CORRER", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = HighwayAmber)
+                }
+            }
+
+            if (hud.playerMode == PlayerMode.ON_FOOT) {
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(RouteEmerald.copy(alpha = 0.9f))
+                        .clickable { vm.simulation.toggleEnterExitBus() }
+                        .testTag("board_bus_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.DirectionsBus, contentDescription = "Subir al autobús", tint = Color(0xFF041A0C), modifier = Modifier.size(26.dp))
+                        Text("SUBIR", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = Color(0xFF041A0C), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudIconCircle(
+    icon: ImageVector,
+    desc: String,
+    active: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    tag: String
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (active) accent.copy(alpha = 0.28f) else CockpitPanel)
+            .border(1.5.dp, if (active) accent else GlassBorder, CircleShape)
+            .testTag(tag)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = desc,
+            tint = if (active) accent else TextPrimary,
+            modifier = Modifier.size(21.dp)
+        )
+    }
+}
+
+@Composable
+private fun HudPill(icon: ImageVector, text: String, accent: Color) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(CockpitPanel)
+            .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+    }
+}

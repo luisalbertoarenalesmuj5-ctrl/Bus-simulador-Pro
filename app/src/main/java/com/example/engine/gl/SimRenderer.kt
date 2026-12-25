@@ -1,0 +1,1415 @@
+package com.example.engine.gl
+
+import android.content.Context
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import com.example.data.model.BusSpec
+import com.example.data.model.CameraMode
+import com.example.data.model.PlayerMode
+import com.example.data.model.WeatherType
+import com.example.engine.world.BuildingStyle
+import com.example.engine.world.InteriorType
+import com.example.engine.world.SimWorldSimulation
+import com.example.engine.world.TrafficKind
+import com.example.engine.world.TreeType
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+class SimRenderer(
+    private val context: Context,
+    private val sim: SimWorldSimulation
+) : GLSurfaceView.Renderer {
+
+    @Volatile var garagePreviewMode: Boolean = false
+    @Volatile var garagePreviewBus: BusSpec? = null
+    @Volatile var garagePreviewPrimaryHex: String = "#18C5B8"
+    @Volatile var garagePreviewAccentHex: String = "#F5F7FA"
+    private var garageOrbitDeg: Float = 28f
+
+    private lateinit var worldShader: WorldShaderProgram
+    private lateinit var skyShader: SkyShaderProgram
+    private lateinit var skinnedShader: SkinnedShaderProgram
+    private val textures = TextureAtlas()
+    private var busShelterModel: GlbModel? = null
+    private var activeBusModel: GlbModel? = null
+    private var activeBusModelPath: String = ""
+    private var garageBusModel: GlbModel? = null
+    private var garageBusModelPath: String = ""
+
+    // Traffic GLBs
+    private var sedanModel: GlbModel? = null
+    private var taxiModel: GlbModel? = null
+    private var pickupModel: GlbModel? = null
+    private var boxTruckModel: GlbModel? = null
+    private var policeCarModel: GlbModel? = null
+    private var deliveryVanModel: GlbModel? = null
+
+    // Environment & Prop GLBs
+    private var pineTreeModel: GlbModel? = null
+    private var oakTreeModel: GlbModel? = null
+    private var fanPalmModel: GlbModel? = null
+    private var streetLightModel: GlbModel? = null
+    private var stopSignModel: GlbModel? = null
+    private var speedLimitSignModel: GlbModel? = null
+    private var roadBarrierModel: GlbModel? = null
+    private var trafficSignalModel: GlbModel? = null
+    private var foodCartModel: GlbModel? = null
+    private var cornerCafeModel: GlbModel? = null
+    private var familyHouseModel: GlbModel? = null
+
+    // Rural Animal GLBs
+    private var cowModel: GlbModel? = null
+    private var horseModel: GlbModel? = null
+
+    // GPU-Skinned Animated Human Character GLBs (Idle / Walk / Run)
+    private var driverModel: GlbSkinnedModel? = null
+    private var casualWomanModel: GlbSkinnedModel? = null
+    private var businessManModel: GlbSkinnedModel? = null
+    private var soldierModel: GlbSkinnedModel? = null
+
+    private var frameTimeSec: Float = 0f
+    private var activeFogStart: Float = 60f
+    private var activeFogEnd: Float = 260f
+
+    private fun glbPathForBus(busId: String): String = when (busId) {
+        "urbano_gt42" -> "models/city_bus.glb"
+        "chicken_quetzal" -> "models/vintage_bus.glb"
+        "microbus_atitlan" -> "models/minibus.glb"
+        "escolar_amarillo" -> "models/school_bus.glb"
+        "turistico_colonial" -> "models/touring_coach.glb"
+        "pullman_intercity" -> "models/electric_bus.glb"
+        "world_liner_vip" -> "models/double_decker_bus.glb"
+        else -> "models/electric_bus.glb"
+    }
+
+    private fun ensureActiveBusModel(busId: String): GlbModel? {
+        val path = glbPathForBus(busId)
+        if (path != activeBusModelPath) {
+            if (path == garageBusModelPath && garageBusModel != null) {
+                val old = activeBusModel
+                activeBusModel = garageBusModel
+                activeBusModelPath = path
+                garageBusModel = null
+                garageBusModelPath = ""
+                if (old !== activeBusModel) old?.release()
+            } else {
+                val old = activeBusModel
+                if (old !== garageBusModel) old?.release()
+                activeBusModel = GlbModel.loadFromAssets(context, path)
+                activeBusModelPath = path
+            }
+        }
+        return activeBusModel
+    }
+
+    private fun ensureGarageBusModel(busId: String): GlbModel? {
+        val path = glbPathForBus(busId)
+        if (path == activeBusModelPath && activeBusModel != null) return activeBusModel
+        if (path != garageBusModelPath) {
+            if (garageBusModel !== activeBusModel) garageBusModel?.release()
+            garageBusModel = GlbModel.loadFromAssets(context, path)
+            garageBusModelPath = path
+        }
+        return garageBusModel
+    }
+
+    // Reusable static meshes
+    private lateinit var groundMesh: MeshData
+    private lateinit var lakeMesh: MeshData
+    private lateinit var asphaltRoadsMesh: MeshData
+    private lateinit var cobbleRoadsMesh: MeshData
+    private lateinit var modernBuildingsMesh: MeshData
+    private lateinit var colonialBuildingsMesh: MeshData
+    private lateinit var solidPropsMesh: MeshData
+    private lateinit var emissiveBulbsMesh: MeshData
+    private lateinit var unitBoxMesh: MeshData
+    private lateinit var wheelMesh: MeshData
+    private lateinit var shadowPlaneMesh: MeshData
+    private lateinit var rainQuadMesh: MeshData
+    private lateinit var skyQuadBuf: FloatBuffer
+
+    // Matrices & scratch buffers (zero per-frame allocations)
+    private val projMatrix = FloatArray(16)
+    private val viewMatrix = FloatArray(16)
+    private val vpMatrix = FloatArray(16)
+    private val modelMatrix = FloatArray(16)
+    private val mvpMatrix = FloatArray(16)
+    private val skyTop = FloatArray(3)
+    private val skyHorizon = FloatArray(3)
+    private val sunColor = FloatArray(3)
+    private val ambientColor = FloatArray(3)
+    private val fogColor = FloatArray(3)
+    private val lightDir = FloatArray(3)
+    private val camPos = FloatArray(3)
+    private var lastTimeNs = 0L
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glClearColor(0.08f, 0.14f, 0.22f, 1f)
+
+        worldShader = WorldShaderProgram()
+        skyShader = SkyShaderProgram()
+        skinnedShader = SkinnedShaderProgram()
+        textures.createAll()
+
+        buildSkyQuad()
+        buildStaticWorldMeshes()
+        buildDynamicPrimitiveMeshes()
+        busShelterModel = GlbModel.loadFromAssets(context, "models/bus_shelter_with_light_box.glb")
+
+        // Traffic vehicles (lightweight ~95-106 KB each)
+        sedanModel = GlbModel.loadFromAssets(context, "models/sedan_01.glb")
+        taxiModel = GlbModel.loadFromAssets(context, "models/taxi_01.glb")
+        pickupModel = GlbModel.loadFromAssets(context, "models/pickup_truck_01.glb")
+        boxTruckModel = GlbModel.loadFromAssets(context, "models/box_truck_01.glb")
+        policeCarModel = GlbModel.loadFromAssets(context, "models/police_car_01.glb")
+        deliveryVanModel = GlbModel.loadFromAssets(context, "models/delivery_van_01.glb")
+
+        // Environment, trees, street props & landmark buildings
+        pineTreeModel = GlbModel.loadFromAssets(context, "models/pine_tree.glb")
+        oakTreeModel = GlbModel.loadFromAssets(context, "models/oak_tree.glb")
+        fanPalmModel = GlbModel.loadFromAssets(context, "models/fan_palm.glb")
+        streetLightModel = GlbModel.loadFromAssets(context, "models/street_light.glb")
+        stopSignModel = GlbModel.loadFromAssets(context, "models/stop_sign.glb")
+        speedLimitSignModel = GlbModel.loadFromAssets(context, "models/speed_limit_sign.glb")
+        roadBarrierModel = GlbModel.loadFromAssets(context, "models/road_barrier.glb")
+        trafficSignalModel = GlbModel.loadFromAssets(context, "models/traffic_signal.glb")
+        foodCartModel = GlbModel.loadFromAssets(context, "models/food_cart.glb")
+        cornerCafeModel = GlbModel.loadFromAssets(context, "models/corner_cafe.glb")
+        familyHouseModel = GlbModel.loadFromAssets(context, "models/family_house.glb")
+
+        // Rural animals
+        cowModel = GlbModel.loadFromAssets(context, "models/cow.glb")
+        horseModel = GlbModel.loadFromAssets(context, "models/horse.glb")
+
+        // Animated human characters (Idle / Walk / Run skeletal animations)
+        driverModel = GlbSkinnedModel.loadFromAssets(context, "models/casual_man.glb")
+        casualWomanModel = GlbSkinnedModel.loadFromAssets(context, "models/casual_woman.glb")
+        businessManModel = GlbSkinnedModel.loadFromAssets(context, "models/business_man.glb")
+        soldierModel = GlbSkinnedModel.loadFromAssets(context, "models/soldier.glb")
+
+        val startId = sim.activeBusSpec?.id ?: "urbano_gt42"
+        activeBusModelPath = ""
+        garageBusModelPath = ""
+        activeBusModel = null
+        garageBusModel = null
+        ensureActiveBusModel(startId)
+        lastTimeNs = System.nanoTime()
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        GLES20.glViewport(0, 0, width, height)
+        val aspect = width.toFloat() / height.coerceAtLeast(1).toFloat()
+        Matrix.perspectiveM(projMatrix, 0, 56f, aspect, 0.35f, 540f)
+    }
+
+    private fun buildSkyQuad() {
+        val quad = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
+        skyQuadBuf = ByteBuffer.allocateDirect(quad.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+        skyQuadBuf.put(quad)
+        skyQuadBuf.position(0)
+    }
+
+    private fun buildDynamicPrimitiveMeshes() {
+        unitBoxMesh = MeshBuilder(1024).apply {
+            addBox(0f, 0f, 0f, 1f, 1f, 1f, 1f, 1f, 1f)
+        }.build()
+
+        wheelMesh = MeshBuilder(2048).apply {
+            addWheelX(radius = 0.52f, width = 0.36f, segments = 12)
+        }.build()
+
+        shadowPlaneMesh = MeshBuilder(256).apply {
+            addPlaneY(0f, 0.04f, 0f, 1f, 1f, 1f, 1f, 1f)
+        }.build()
+
+        rainQuadMesh = MeshBuilder(128).apply {
+            quad(-0.025f, 0f, 0f, 0f, 0f, 0.025f, 0f, 0f, 1f, 0f, 0.025f, 1.4f, 0f, 1f, 1f, -0.025f, 1.4f, 0f, 0f, 1f, 0f, 0f, 1f, 0.78f, 0.88f, 1f)
+        }.build()
+    }
+
+    private fun buildStaticWorldMeshes() {
+        val w = sim.world
+
+        // Terrain
+        groundMesh = MeshBuilder(512).apply {
+            addPlaneY(-60f, 0f, 120f, 1500f, 1500f, 0.92f, 0.98f, 0.88f, 68f, 68f)
+        }.build()
+
+        // Lake Atitlán
+        lakeMesh = MeshBuilder(512).apply {
+            addPlaneY(w.lakeX, 0.02f, w.lakeZ, w.lakeW, w.lakeD, 0.95f, 1f, 1f, 10f, 12f)
+        }.build()
+
+        // Roads separated by texture
+        val asphaltMb = MeshBuilder(8192)
+        val cobbleMb = MeshBuilder(2048)
+        for (r in w.roads) {
+            if (r.isCobble) {
+                cobbleMb.addRoadSegment(r.x1, r.z1, r.x2, r.z2, r.width, 0.03f, 1f, 1f, 1f, 9f)
+            } else {
+                asphaltMb.addRoadSegment(r.x1, r.z1, r.x2, r.z2, r.width, 0.03f, 1f, 1f, 1f, 12f)
+            }
+        }
+        // Central terminal apron + gas pads
+        asphaltMb.addPlaneY(10f, 0.025f, -8f, 34f, 22f, 0.85f, 0.86f, 0.88f, 2f, 2f)
+        asphaltMb.addPlaneY(14f, 0.025f, 44f, 18f, 16f, 0.85f, 0.86f, 0.88f, 1f, 1f)
+        asphaltRoadsMesh = asphaltMb.build()
+        cobbleRoadsMesh = cobbleMb.build()
+
+        // Buildings grouped by facade texture
+        val modMb = MeshBuilder(16384)
+        val colMb = MeshBuilder(16384)
+        val propsMb = MeshBuilder(65536)
+        val bulbsMb = MeshBuilder(8192)
+
+        for (b in w.buildings) {
+            // Skip primitive boxes for landmarks rendered with detailed real GLB models
+            if (b.id == "gt_cafe" || b.id == "ant_house1" || b.id == "ant_house2" || b.id == "ant_house3") {
+                if (b.explorable) {
+                    bulbsMb.addBox(
+                        b.x + b.doorOffsetX, 2.75f, b.z + b.doorOffsetZ,
+                        1.8f, 0.28f, 0.48f,
+                        0.12f, 0.92f, 0.85f
+                    )
+                }
+                continue
+            }
+            val targetMb = when (b.style) {
+                BuildingStyle.MODERN_TOWER, BuildingStyle.TERMINAL, BuildingStyle.BORDER_BOOTH -> modMb
+                BuildingStyle.COLONIAL_HOUSE, BuildingStyle.MARKET, BuildingStyle.SCHOOL -> colMb
+                else -> propsMb
+            }
+            targetMb.addBox(
+                b.x, b.h * 0.5f, b.z, b.w, b.h, b.d,
+                b.r, b.g, b.b,
+                uScale = (b.w / 8f).coerceAtLeast(1f),
+                vScale = (b.h / 8f).coerceAtLeast(1f)
+            )
+            // Roof cap / overhang
+            propsMb.addBox(b.x, b.h + 0.45f, b.z, b.w + 0.9f, 0.9f, b.d + 0.9f, b.roofR, b.roofG, b.roofB)
+
+            // Gas station canopy overhang
+            if (b.style == BuildingStyle.GAS_STATION) {
+                propsMb.addBox(b.x - 7f, 4.8f, b.z, 9.5f, 0.65f, 10.5f, 0.95f, 0.58f, 0.12f)
+                propsMb.addBox(b.x - 10.2f, 2.4f, b.z - 3.6f, 0.55f, 4.8f, 0.55f, 0.85f, 0.88f, 0.90f)
+                propsMb.addBox(b.x - 10.2f, 2.4f, b.z + 3.6f, 0.55f, 4.8f, 0.55f, 0.85f, 0.88f, 0.90f)
+                // Fuel pumps
+                propsMb.addBox(b.x - 7.5f, 0.95f, b.z, 1.0f, 1.9f, 0.7f, 0.85f, 0.16f, 0.16f)
+                propsMb.addBox(b.x - 7.5f, 0.95f, b.z + 3f, 1.0f, 1.9f, 0.7f, 0.12f, 0.62f, 0.56f)
+            }
+
+            // Door frame marker for explorable buildings
+            if (b.explorable) {
+                propsMb.addBox(
+                    b.x + b.doorOffsetX, 1.25f, b.z + b.doorOffsetZ,
+                    1.6f, 2.5f, 0.45f,
+                    0.34f, 0.22f, 0.12f
+                )
+                bulbsMb.addBox(
+                    b.x + b.doorOffsetX, 2.75f, b.z + b.doorOffsetZ,
+                    1.8f, 0.28f, 0.48f,
+                    0.12f, 0.92f, 0.85f
+                )
+            }
+        }
+
+        // Iconic Arco de Santa Catalina spanning Antigua's cobblestone avenue (-180, -40)
+        propsMb.addBox(-180f, 4.8f, -47.2f, 5.2f, 9.6f, 3.6f, 0.96f, 0.76f, 0.18f)
+        propsMb.addBox(-180f, 4.8f, -32.8f, 5.2f, 9.6f, 3.6f, 0.96f, 0.76f, 0.18f)
+        propsMb.addBox(-180f, 9.8f, -40f, 5.2f, 3.8f, 18.0f, 0.96f, 0.78f, 0.20f)
+        propsMb.addBox(-180f, 12.1f, -40f, 3.4f, 1.8f, 4.2f, 0.98f, 0.96f, 0.88f) // Clock cupola
+        propsMb.addCone(-180f, 13.0f, -40f, 2.0f, 2.4f, 8, 0.72f, 0.30f, 0.18f)
+        bulbsMb.addBox(-177.2f, 10.6f, -40f, 0.3f, 1.4f, 1.4f, 1f, 0.95f, 0.76f) // Illuminated clock face
+
+        // Border checkpoint canopy at Pedro de Alvarado (220, 310)
+        propsMb.addBox(220f, 5.8f, 310f, 6.2f, 0.7f, 16f, 0.12f, 0.36f, 0.54f)
+        propsMb.addBox(220f, 2.9f, 303f, 0.8f, 5.8f, 0.8f, 0.86f, 0.88f, 0.90f)
+        propsMb.addBox(220f, 2.9f, 317f, 0.8f, 5.8f, 0.8f, 0.86f, 0.88f, 0.90f)
+
+        // Panajachel wooden pier into Lake Atitlán
+        propsMb.addBox(-382f, 0.5f, 120f, 28f, 0.4f, 4.8f, 0.52f, 0.35f, 0.20f)
+
+        // Volcano silhouettes
+        for (v in w.volcanoes) {
+            propsMb.addCone(v.x, -2f, v.z, v.radius, v.height, 14, 0.24f, 0.34f, 0.28f)
+            if (v.activeGlow) {
+                bulbsMb.addCone(v.x, v.height - 6f, v.z, 12f, 8f, 10, 0.98f, 0.36f, 0.08f)
+            } else {
+                // Mist cap / dark rocky cone peak
+                propsMb.addCone(v.x, v.height - 20f, v.z, v.radius * 0.20f, 20f, 12, 0.34f, 0.36f, 0.42f)
+            }
+        }
+
+        // Trees, street lamps, and STOP/SPEED_LIMIT signs are rendered as real 3D GLBs in drawWorldProps()
+        // Keep simple painted boards for CITY_SIGN and CHECKPOINT markers
+        for (s in w.signs) {
+            if (s.kind.name == "STOP" || s.kind.name == "SPEED_LIMIT") continue
+            propsMb.addCylinderY(s.x, 0f, s.z, 0.08f, 3.2f, 6, 0.65f, 0.68f, 0.72f)
+            val sr = if (s.kind.name == "CHECKPOINT") 0.96f else 0.09f
+            val sg = if (s.kind.name == "CHECKPOINT") 0.68f else 0.58f
+            val sb = if (s.kind.name == "CHECKPOINT") 0.12f else 0.42f
+            propsMb.addBox(s.x, 3.3f, s.z, 1.4f, 0.9f, 0.16f, sr, sg, sb)
+        }
+
+        modernBuildingsMesh = modMb.build()
+        colonialBuildingsMesh = colMb.build()
+        solidPropsMesh = propsMb.build()
+        emissiveBulbsMesh = bulbsMb.build()
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        val now = System.nanoTime()
+        val dt = ((now - lastTimeNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+        lastTimeNs = now
+
+        if (garagePreviewMode) {
+            garageOrbitDeg = (garageOrbitDeg + dt * 22f) % 360f
+            drawGaragePreview()
+            return
+        }
+
+        sim.step(dt)
+
+        computeLightingAndSky()
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+
+        if (sim.playerMode == PlayerMode.IN_INTERIOR) {
+            drawInteriorScene()
+            return
+        }
+
+        drawSkyDome()
+        setupCamera()
+        Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+
+        worldShader.use()
+        GLES20.glUniform3fv(worldShader.uLightDir, 1, lightDir, 0)
+        GLES20.glUniform3fv(worldShader.uLightColor, 1, sunColor, 0)
+        GLES20.glUniform3fv(worldShader.uAmbientColor, 1, ambientColor, 0)
+        GLES20.glUniform3fv(worldShader.uFogColor, 1, fogColor, 0)
+        val drawDist = sim.settings.graphicsQuality.drawDistance
+        val fogFactor = if (sim.weather == WeatherType.FOG) 0.42f else if (sim.weather == WeatherType.STORM) 0.62f else 1f
+        activeFogStart = drawDist * 0.25f * fogFactor
+        activeFogEnd = drawDist * fogFactor
+        frameTimeSec = (now / 1_000_000_000.0).toFloat()
+        GLES20.glUniform1f(worldShader.uFogStart, activeFogStart)
+        GLES20.glUniform1f(worldShader.uFogEnd, activeFogEnd)
+        GLES20.glUniform3fv(worldShader.uCameraPos, 1, camPos, 0)
+        GLES20.glUniform1i(worldShader.uTex, 0)
+
+        // Draw static textured world
+        drawMesh(groundMesh, textures.grassId, useTex = true, emissive = 0f, alpha = 1f)
+        drawMesh(lakeMesh, textures.waterId, useTex = true, emissive = 0.08f, alpha = 0.94f)
+        drawMesh(asphaltRoadsMesh, textures.asphaltId, useTex = true, emissive = 0f, alpha = 1f)
+        drawMesh(cobbleRoadsMesh, textures.cobbleId, useTex = true, emissive = 0f, alpha = 1f)
+        drawMesh(modernBuildingsMesh, textures.modernFacadeId, useTex = true, emissive = 0f, alpha = 1f)
+        drawMesh(colonialBuildingsMesh, textures.colonialFacadeId, useTex = true, emissive = 0f, alpha = 1f)
+        drawMesh(solidPropsMesh, 0, useTex = false, emissive = 0f, alpha = 1f)
+
+        val isDark = sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f
+        drawMesh(emissiveBulbsMesh, 0, useTex = false, emissive = if (isDark) 0.95f else 0.22f, alpha = 1f)
+
+        // Draw border gate barrier arm (animated!)
+        drawBorderGateArm()
+
+        // Draw imported 3D bus shelters with illuminated light boxes
+        drawBusShelters(isDark)
+
+        // Draw imported 3D buildings, trees, street lamps, signs, barriers & food carts
+        drawWorldGlbProps(isDark)
+
+        // Draw glowing service zone / GPS markers
+        drawZoneAndGpsMarkers(frameTimeSec)
+
+        // Draw AI traffic vehicles
+        drawTrafficVehicles(isDark)
+
+        // Draw pedestrians & rural animals
+        drawPedestriansAndAnimals()
+
+        // Draw player's bus using the REAL imported electric_bus.glb (exterior, cockpit, & top-down!)
+        val busSpec = sim.activeBusSpec
+        if (busSpec != null) {
+            drawBusModel(
+                spec = busSpec,
+                x = sim.busX,
+                z = sim.busZ,
+                headingRad = sim.busHeadingRad,
+                primaryHex = sim.busPrimaryHex,
+                accentHex = sim.busAccentHex,
+                lightsOn = sim.lightsOn || isDark,
+                braking = sim.controls.brake > 0.12f,
+                leftBlink = (sim.leftSignal || sim.hazardsOn) && sim.signalBlinkOn,
+                rightBlink = (sim.rightSignal || sim.hazardsOn) && sim.signalBlinkOn,
+                doorAnim = sim.doorAnim,
+                wheelSpin = sim.wheelSpinRad,
+                steerVisual = sim.steerVisual,
+                pitchDeg = sim.bodyPitchDeg,
+                rollDeg = sim.bodyRollDeg
+            )
+        }
+
+        // Draw controllable 3D Human Driver when on foot
+        if (sim.playerMode == PlayerMode.ON_FOOT) {
+            drawHumanCharacter(
+                x = sim.playerX,
+                z = sim.playerZ,
+                headingRad = sim.playerHeadingRad,
+                walkPhase = sim.playerWalkPhase,
+                moveSpeed = sim.playerSpeed,
+                shirtR = 0.09f, shirtG = 0.72f, shirtB = 0.68f,
+                hasCap = true
+            )
+        }
+
+        // Draw 3D falling rain streaks
+        if (sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM) {
+            drawRain()
+        }
+    }
+
+    private fun drawSkyDome() {
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glUseProgram(skyShader.programId)
+        skyQuadBuf.position(0)
+        GLES20.glEnableVertexAttribArray(skyShader.aPos)
+        GLES20.glVertexAttribPointer(skyShader.aPos, 2, GLES20.GL_FLOAT, false, 8, skyQuadBuf)
+        GLES20.glUniform3fv(skyShader.uTopColor, 1, skyTop, 0)
+        GLES20.glUniform3fv(skyShader.uHorizonColor, 1, skyHorizon, 0)
+        GLES20.glUniform3fv(skyShader.uSunColor, 1, sunColor, 0)
+        val sunElev = sin((sim.timeOfDay - 6f) / 12f * Math.PI).toFloat().coerceIn(0f, 1f)
+        GLES20.glUniform1f(skyShader.uSunHeight, 0.35f + sunElev * 0.45f)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    }
+
+    private fun computeLightingAndSky() {
+        val h = sim.timeOfDay
+        val nightTop = floatArrayOf(0.03f, 0.06f, 0.14f)
+        val nightHor = floatArrayOf(0.08f, 0.12f, 0.22f)
+        val dawnTop = floatArrayOf(0.20f, 0.34f, 0.62f)
+        val dawnHor = floatArrayOf(0.95f, 0.56f, 0.30f)
+        val dayTop = floatArrayOf(0.18f, 0.50f, 0.86f)
+        val dayHor = floatArrayOf(0.68f, 0.84f, 0.96f)
+
+        val dayFactor = VecMath.smoothstep(5.5f, 8.2f, h) * (1f - VecMath.smoothstep(16.8f, 19.6f, h))
+        val golden = (VecMath.smoothstep(5.0f, 6.8f, h) * (1f - VecMath.smoothstep(6.8f, 8.8f, h))) +
+            (VecMath.smoothstep(15.8f, 17.6f, h) * (1f - VecMath.smoothstep(17.6f, 19.5f, h)))
+
+        VecMath.blendRgb(nightTop, dayTop, dayFactor, skyTop)
+        VecMath.blendRgb(nightHor, dayHor, dayFactor, skyHorizon)
+        VecMath.blendRgb(skyTop, dawnTop, golden.coerceIn(0f, 1f) * 0.65f, skyTop)
+        VecMath.blendRgb(skyHorizon, dawnHor, golden.coerceIn(0f, 1f) * 0.85f, skyHorizon)
+
+        // Storm / rain / fog atmospheric mood
+        val weatherDim = when (sim.weather) {
+            WeatherType.SUNNY -> 1.0f
+            WeatherType.FOG -> 0.78f
+            WeatherType.RAIN -> 0.65f
+            WeatherType.STORM -> 0.45f
+        }
+        val stormColor = floatArrayOf(0.18f, 0.22f, 0.28f)
+        val fogTint = floatArrayOf(0.64f, 0.70f, 0.74f)
+        if (sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM) {
+            VecMath.blendRgb(skyTop, stormColor, 0.70f, skyTop)
+            VecMath.blendRgb(skyHorizon, stormColor, 0.65f, skyHorizon)
+        } else if (sim.weather == WeatherType.FOG) {
+            VecMath.blendRgb(skyHorizon, fogTint, 0.60f, skyHorizon)
+        }
+
+        // Lightning flash boost
+        if (sim.lightningFlash > 0.01f) {
+            val f = sim.lightningFlash * 0.85f
+            skyTop[0] = (skyTop[0] + f).coerceAtMost(1f)
+            skyTop[1] = (skyTop[1] + f).coerceAtMost(1f)
+            skyTop[2] = (skyTop[2] + f).coerceAtMost(1f)
+            skyHorizon[0] = (skyHorizon[0] + f).coerceAtMost(1f)
+            skyHorizon[1] = (skyHorizon[1] + f).coerceAtMost(1f)
+            skyHorizon[2] = (skyHorizon[2] + f).coerceAtMost(1f)
+        }
+
+        val sunAngle = (h - 6f) / 12f * Math.PI.toFloat()
+        val sy = sin(sunAngle).coerceAtLeast(0.18f)
+        val sx = cos(sunAngle)
+        val norm = VecMath.normalize(sx * 0.7f, sy, 0.42f)
+        lightDir[0] = norm[0]; lightDir[1] = norm[1]; lightDir[2] = norm[2]
+
+        val warm = golden.coerceIn(0f, 1f)
+        sunColor[0] = (VecMath.lerp(0.28f, 1.0f, dayFactor) + warm * 0.2f) * weatherDim + sim.lightningFlash * 0.9f
+        sunColor[1] = (VecMath.lerp(0.32f, 0.96f, dayFactor) - warm * 0.12f) * weatherDim + sim.lightningFlash * 0.9f
+        sunColor[2] = (VecMath.lerp(0.50f, 0.88f, dayFactor) - warm * 0.28f) * weatherDim + sim.lightningFlash
+
+        ambientColor[0] = VecMath.lerp(0.22f, 0.56f, dayFactor) * weatherDim + sim.lightningFlash * 0.4f
+        ambientColor[1] = VecMath.lerp(0.25f, 0.58f, dayFactor) * weatherDim + sim.lightningFlash * 0.4f
+        ambientColor[2] = VecMath.lerp(0.38f, 0.64f, dayFactor) * weatherDim + sim.lightningFlash * 0.5f
+
+        fogColor[0] = skyHorizon[0]; fogColor[1] = skyHorizon[1]; fogColor[2] = skyHorizon[2]
+    }
+
+    private fun setupCamera() {
+        val eyeX: Float; val eyeY: Float; val eyeZ: Float
+        val lookX: Float; val lookY: Float; val lookZ: Float
+
+        if (!sim.isPlaying) {
+            // Cinematic rotating camera around the starter bus in Guatemala City
+            val angle = (System.nanoTime() / 6_000_000_000.0).toFloat()
+            eyeX = sim.busX + sin(angle) * 18f
+            eyeY = 6.2f
+            eyeZ = sim.busZ + cos(angle) * 18f
+            lookX = sim.busX; lookY = 2.0f; lookZ = sim.busZ
+        } else if (sim.playerMode == PlayerMode.ON_FOOT) {
+            val yaw = sim.playerHeadingRad + sim.camYawOffset
+            val pitchRad = sim.camPitchDeg.coerceIn(5f, 34f) * VecMath.DEG_TO_RAD
+            val dist = 6.8f
+            eyeX = sim.playerX - sin(yaw) * cos(pitchRad) * dist
+            eyeY = 2.1f + sin(pitchRad) * dist * 0.65f
+            eyeZ = sim.playerZ - cos(yaw) * cos(pitchRad) * dist
+            lookX = sim.playerX
+            lookY = 1.65f
+            lookZ = sim.playerZ
+        } else {
+            val h = sim.busHeadingRad
+            val yaw = h + sim.camYawOffset
+            when (sim.cameraMode) {
+                CameraMode.CHASE -> {
+                    val dist = (sim.activeBusSpec?.length ?: 10f) * 1.48f
+                    val pitchRad = sim.camPitchDeg.coerceIn(6f, 32f) * VecMath.DEG_TO_RAD
+                    eyeX = sim.busX - sin(yaw) * cos(pitchRad) * dist
+                    eyeY = 3.8f + sin(pitchRad) * dist * 0.55f
+                    eyeZ = sim.busZ - cos(yaw) * cos(pitchRad) * dist
+                    lookX = sim.busX + sin(h) * 6f
+                    lookY = 2.1f
+                    lookZ = sim.busZ + cos(h) * 6f
+                }
+                CameraMode.COCKPIT -> {
+                    val sw = activeBusModel?.steeringWheelPos
+                    val frontOff = if (sw != null) sw[2] - 0.50f else 4.48f
+                    val driverSideX = sw?.get(0) ?: 0.62f
+                    val eyeHeight = if (sw != null) sw[1] + 0.62f else 1.98f
+                    eyeX = sim.busX + sin(h) * frontOff + cos(h) * driverSideX
+                    eyeY = eyeHeight
+                    eyeZ = sim.busZ + cos(h) * frontOff - sin(h) * driverSideX
+                    lookX = eyeX + sin(yaw) * 28f
+                    lookY = eyeY - 0.52f
+                    lookZ = eyeZ + cos(yaw) * 28f
+                }
+                CameraMode.TOP_DOWN -> {
+                    eyeX = sim.busX - sin(h) * 14f
+                    eyeY = 36f
+                    eyeZ = sim.busZ - cos(h) * 14f
+                    lookX = sim.busX + sin(h) * 8f
+                    lookY = 0f
+                    lookZ = sim.busZ + cos(h) * 8f
+                }
+            }
+        }
+        camPos[0] = eyeX; camPos[1] = eyeY; camPos[2] = eyeZ
+        Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, lookX, lookY, lookZ, 0f, 1f, 0f)
+    }
+
+    private fun drawMesh(
+        mesh: MeshData,
+        texId: Int,
+        useTex: Boolean,
+        emissive: Float,
+        alpha: Float,
+        tintR: Float = 1f, tintG: Float = 1f, tintB: Float = 1f
+    ) {
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+        GLES20.glUniform3f(worldShader.uColorTint, tintR, tintG, tintB)
+        GLES20.glUniform1f(worldShader.uAlpha, alpha)
+        GLES20.glUniform1f(worldShader.uUseTex, if (useTex) 1f else 0f)
+        GLES20.glUniform1f(worldShader.uEmissive, emissive)
+        if (useTex) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        }
+        mesh.draw(worldShader)
+    }
+
+    private fun drawBoxTransformed(
+        tx: Float, ty: Float, tz: Float,
+        sx: Float, sy: Float, sz: Float,
+        rotYDeg: Float, rotXDeg: Float = 0f, rotZDeg: Float = 0f,
+        r: Float, g: Float, b: Float,
+        emissive: Float = 0f, alpha: Float = 1f
+    ) {
+        VecMath.buildModelMatrix(modelMatrix, tx, ty, tz, rotYDeg, rotXDeg, rotZDeg, sx, sy, sz)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+        GLES20.glUniform3f(worldShader.uColorTint, r, g, b)
+        GLES20.glUniform1f(worldShader.uAlpha, alpha)
+        GLES20.glUniform1f(worldShader.uUseTex, 0f)
+        GLES20.glUniform1f(worldShader.uEmissive, emissive)
+        unitBoxMesh.draw(worldShader)
+    }
+
+    private fun drawShadowBlob(x: Float, z: Float, w: Float, d: Float, rotYDeg: Float) {
+        VecMath.buildModelMatrix(modelMatrix, x, 0.05f, z, rotYDeg, 0f, 0f, w, 1f, d)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+        GLES20.glUniform3f(worldShader.uColorTint, 1f, 1f, 1f)
+        GLES20.glUniform1f(worldShader.uAlpha, 0.65f)
+        GLES20.glUniform1f(worldShader.uUseTex, 1f)
+        GLES20.glUniform1f(worldShader.uEmissive, 0.9f)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.shadowBlobId)
+        shadowPlaneMesh.draw(worldShader)
+    }
+
+    private fun drawBorderGateArm() {
+        val armAngle = sim.borderGateOpenAnim * 78f
+        drawBoxTransformed(220f, 1.3f, 304f, 0.6f, 2.6f, 0.6f, 0f, 0f, 0f, 0.9f, 0.55f, 0.12f)
+        // Barrier arm pivots upward when approved
+        VecMath.buildModelMatrix(modelMatrix, 220f, 1.9f, 304f, 0f, armAngle, 0f, 1f, 1f, 1f)
+        Matrix.translateM(modelMatrix, 0, 0f, 0f, 5.2f)
+        Matrix.scaleM(modelMatrix, 0, 0.28f, 0.24f, 10.4f)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+        GLES20.glUniform3f(worldShader.uColorTint, 0.94f, 0.22f, 0.18f)
+        GLES20.glUniform1f(worldShader.uAlpha, 1f)
+        GLES20.glUniform1f(worldShader.uUseTex, 0f)
+        GLES20.glUniform1f(worldShader.uEmissive, 0.35f)
+        unitBoxMesh.draw(worldShader)
+    }
+
+    private fun drawBusShelters(isDark: Boolean) {
+        val model = busShelterModel ?: return
+        val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else if (sim.weather == WeatherType.RAIN || sim.weather == WeatherType.FOG) 0.55f else 0.15f
+        val maxDist = sim.settings.graphicsQuality.drawDistance
+        for (s in sim.world.busShelters) {
+            if (VecMath.dist2D(s.x, s.z, camPos[0], camPos[2]) > maxDist) continue
+            drawShadowBlob(s.x, s.z, 5.2f, 3.2f, s.rotYDeg)
+            model.draw(
+                shader = worldShader,
+                worldX = s.x,
+                worldY = 0.02f,
+                worldZ = s.z,
+                rotYDeg = s.rotYDeg,
+                scale = 1.0f,
+                vpMatrix = vpMatrix,
+                scratchModel = modelMatrix,
+                scratchMvp = mvpMatrix,
+                nightFactor = nightFactor
+            )
+        }
+    }
+
+    private fun drawWorldGlbProps(isDark: Boolean) {
+        val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else if (sim.weather == WeatherType.RAIN || sim.weather == WeatherType.FOG) 0.5f else 0.08f
+        val blinkOn = ((System.nanoTime() / 420_000_000L) % 2L) == 0L
+        val maxDist = sim.settings.graphicsQuality.drawDistance
+        val treeDist = maxDist * 0.72f
+
+        // Real 3D landmark buildings (replacing primitive box footprints)
+        cornerCafeModel?.let { m ->
+            if (VecMath.dist2D(-22f, 24f, camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, -22f, 0.02f, 24f, 180f, 0.85f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        familyHouseModel?.let { m ->
+            val houses = arrayOf(
+                floatArrayOf(-164f, -56f, 0f, 0.94f),
+                floatArrayOf(-164f, -22f, 180f, 0.92f),
+                floatArrayOf(-202f, -22f, 180f, 0.94f)
+            )
+            for (h in houses) {
+                if (VecMath.dist2D(h[0], h[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, h[0], 0.02f, h[1], h[2], h[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+
+        // Traffic signal mast at main Ciudad de Guatemala intersection
+        trafficSignalModel?.let { m ->
+            if (VecMath.dist2D(8f, 8f, camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, 8.2f, 0.02f, 7.6f, -90f, 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, sirenRedOn = isDark || blinkOn)
+            }
+        }
+
+        // Street food carts beside Terminal Central GT & Antigua Plaza
+        foodCartModel?.let { m ->
+            val carts = arrayOf(floatArrayOf(13.5f, -12.5f, -90f), floatArrayOf(-173f, -46f, 180f), floatArrayOf(-351f, 118f, -90f))
+            for (c in carts) {
+                if (VecMath.dist2D(c[0], c[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, c[0], 0.02f, c[1], c[2], 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+
+        // Road barriers at Frontera Pedro de Alvarado & Escuintla checkpoint
+        roadBarrierModel?.let { m ->
+            val barriers = arrayOf(
+                floatArrayOf(212f, 304.5f, 0f),
+                floatArrayOf(212f, 315.5f, 0f),
+                floatArrayOf(28f, 234f, 0f)
+            )
+            for (b in barriers) {
+                if (VecMath.dist2D(b[0], b[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, b[0], 0.02f, b[1], b[2], 1.2f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, blinkActive = blinkOn)
+                }
+            }
+        }
+
+        // Real 3D Street Lights
+        streetLightModel?.let { m ->
+            for (l in sim.world.lamps) {
+                if (VecMath.dist2D(l.x, l.z, camPos[0], camPos[2]) > maxDist) continue
+                m.draw(worldShader, l.x, 0.02f, l.z, l.rotYDeg, 0.9f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, lightsOn = isDark)
+            }
+        }
+
+        // Real 3D Stop & Speed Limit signs
+        for (s in sim.world.signs) {
+            if (VecMath.dist2D(s.x, s.z, camPos[0], camPos[2]) > maxDist) continue
+            val m = when (s.kind.name) {
+                "STOP" -> stopSignModel
+                "SPEED_LIMIT" -> speedLimitSignModel
+                else -> null
+            } ?: continue
+            m.draw(worldShader, s.x, 0.02f, s.z, s.rotYDeg, 1.15f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+        }
+
+        // Real 3D Trees (Pine, Oak, Fan Palm) with smart distance culling
+        for (t in sim.world.trees) {
+            if (VecMath.dist2D(t.x, t.z, camPos[0], camPos[2]) > treeDist) continue
+            val model = when (t.type) {
+                TreeType.PINE -> pineTreeModel
+                TreeType.BROADLEAF -> oakTreeModel
+                TreeType.PALM -> fanPalmModel
+            } ?: continue
+            val rot = ((t.x * 17f + t.z * 31f) % 360f)
+            model.draw(worldShader, t.x, 0.02f, t.z, rot, t.scale * 0.68f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+        }
+    }
+
+    private fun drawZoneAndGpsMarkers(timeSec: Float) {
+        val pulse = 0.72f + 0.28f * sin(timeSec * 4.5f)
+        // Service zones (gas, workshop, border)
+        for (sz in sim.world.serviceZones) {
+            val (r, g, b) = when (sz.kind.name) {
+                "GAS" -> Triple(0.98f, 0.65f, 0.12f)
+                "WORKSHOP" -> Triple(0.22f, 0.74f, 0.96f)
+                else -> Triple(0.95f, 0.28f, 0.28f)
+            }
+            drawBoxTransformed(sz.x, 0.08f, sz.z, 5.5f * pulse, 0.08f, 5.5f * pulse, 0f, 0f, 0f, r, g, b, emissive = 0.85f, alpha = 0.38f)
+        }
+
+        // Active mission GPS destination beacon
+        val m = sim.activeMission ?: return
+        val tx = if (m.passengersPickedUp) m.destinationCity.x else m.originCity.x
+        val tz = if (m.passengersPickedUp) m.destinationCity.z else m.originCity.z
+        drawBoxTransformed(tx, 6.5f + sin(timeSec * 3f) * 1.4f, tz, 1.8f, 8.5f, 1.8f, timeSec * 40f, 0f, 0f, 0.09f, 0.92f, 0.82f, emissive = 0.95f, alpha = 0.42f)
+        drawBoxTransformed(tx, 0.12f, tz, 8.5f * pulse, 0.12f, 8.5f * pulse, 0f, 0f, 0f, 0.12f, 0.95f, 0.65f, emissive = 0.9f, alpha = 0.50f)
+
+        // Floating GPS directional chevron above bus
+        val dirToTarget = VecMath.headingFromDelta(tx - sim.busX, tz - sim.busZ)
+        val chevronX = sim.busX + sin(dirToTarget) * 9f
+        val chevronZ = sim.busZ + cos(dirToTarget) * 9f
+        drawBoxTransformed(chevronX, 4.9f, chevronZ, 0.8f, 0.35f, 2.2f, dirToTarget * VecMath.RAD_TO_DEG, 0f, 0f, 0.08f, 0.96f, 0.88f, emissive = 1.0f, alpha = 0.82f)
+    }
+
+    private fun drawBusModel(
+        spec: BusSpec,
+        x: Float,
+        z: Float,
+        headingRad: Float,
+        primaryHex: String,
+        accentHex: String,
+        lightsOn: Boolean,
+        braking: Boolean,
+        leftBlink: Boolean,
+        rightBlink: Boolean,
+        doorAnim: Float,
+        wheelSpin: Float,
+        steerVisual: Float,
+        pitchDeg: Float,
+        rollDeg: Float
+    ) {
+        val yDeg = headingRad * VecMath.RAD_TO_DEG
+        val len = spec.length
+        val wid = spec.width
+        val hgt = spec.height
+        val cosH = cos(headingRad)
+        val sinH = sin(headingRad)
+
+        drawShadowBlob(x, z, wid * 1.48f, len * 1.18f, yDeg)
+
+        val glbBus = if (garagePreviewMode) ensureGarageBusModel(spec.id) else ensureActiveBusModel(spec.id)
+        if (glbBus != null) {
+            val isDefaultColor = primaryHex.equals(spec.defaultPrimaryColor, ignoreCase = true)
+            val tintRgb = if (isDefaultColor) null else VecMath.hexToRgb(primaryHex)
+            val spinDeg = wheelSpin * VecMath.RAD_TO_DEG
+            val steerDeg = -steerVisual * 26f
+            val wheelSteerAnim = steerVisual * 115f
+            val isDark = sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f
+            val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else 0.15f
+
+            glbBus.draw(
+                shader = worldShader,
+                worldX = x,
+                worldY = 0.02f,
+                worldZ = z,
+                rotYDeg = yDeg,
+                scale = 1.0f,
+                vpMatrix = vpMatrix,
+                scratchModel = modelMatrix,
+                scratchMvp = mvpMatrix,
+                nightFactor = nightFactor,
+                pitchDeg = pitchDeg,
+                rollDeg = rollDeg,
+                lightsOn = lightsOn,
+                braking = braking,
+                blinkActive = leftBlink || rightBlink,
+                liveryTint = tintRgb
+            ) { nodeName, outM ->
+                when (nodeName) {
+                    "Wheel_Front_L" -> {
+                        Matrix.rotateM(outM, 0, steerDeg, 0f, 1f, 0f)
+                        Matrix.rotateM(outM, 0, spinDeg, 1f, 0f, 0f)
+                    }
+                    "Wheel_Front_R" -> {
+                        Matrix.rotateM(outM, 0, steerDeg, 0f, 1f, 0f)
+                        Matrix.rotateM(outM, 0, -spinDeg, 1f, 0f, 0f)
+                    }
+                    "Wheel_Rear_L", "Wheel_Drive_L", "Wheel_Tag_L" -> {
+                        Matrix.rotateM(outM, 0, spinDeg, 1f, 0f, 0f)
+                    }
+                    "Wheel_Rear_R", "Wheel_Drive_R", "Wheel_Tag_R" -> {
+                        Matrix.rotateM(outM, 0, -spinDeg, 1f, 0f, 0f)
+                    }
+                    "Steering_Wheel" -> Matrix.rotateM(outM, 0, wheelSteerAnim, 0f, 0f, 1f)
+                    "Door_1a", "Door_2a", "Door_3a", "Door_a" -> {
+                        if (doorAnim > 0.01f) {
+                            Matrix.translateM(outM, 0, -doorAnim * 0.22f, 0f, doorAnim * 0.56f)
+                        }
+                    }
+                    "Door_1b", "Door_2b", "Door_3b", "Door_b" -> {
+                        if (doorAnim > 0.01f) {
+                            Matrix.translateM(outM, 0, -doorAnim * 0.22f, 0f, -doorAnim * 0.56f)
+                        }
+                    }
+                    "Door", "Door_1" -> {
+                        if (doorAnim > 0.01f) {
+                            Matrix.translateM(outM, 0, -doorAnim * 0.30f, 0f, doorAnim * 0.65f)
+                        }
+                    }
+                    "Sliding_Door" -> {
+                        if (doorAnim > 0.01f) {
+                            Matrix.translateM(outM, 0, -doorAnim * 0.14f, 0f, -doorAnim * 0.92f)
+                        }
+                    }
+                    "Stop_Arm" -> {
+                        if (doorAnim > 0.01f) {
+                            Matrix.rotateM(outM, 0, doorAnim * 88f, 0f, 1f, 0f)
+                        }
+                    }
+                    "Crossing_Arm" -> {
+                        if (doorAnim > 0.01f) {
+                            Matrix.rotateM(outM, 0, -doorAnim * 72f, 0f, 1f, 0f)
+                        }
+                    }
+                }
+            }
+
+            // Projected headlight beam glow onto asphalt at night
+            if (lightsOn && !garagePreviewMode) {
+                val beamLen = 14f
+                val bx = x + sinH * (len * 0.5f + beamLen * 0.5f)
+                val bz = z + cosH * (len * 0.5f + beamLen * 0.5f)
+                drawBoxTransformed(bx, 0.14f, bz, 3.0f, 0.05f, beamLen, yDeg, 0f, 0f, 1f, 0.95f, 0.78f, emissive = 0.95f, alpha = 0.16f)
+            }
+            return
+        }
+
+        val pri = VecMath.hexToRgb(primaryHex)
+        val acc = VecMath.hexToRgb(accentHex)
+
+        fun localBox(lx: Float, ly: Float, lz: Float, sx: Float, sy: Float, sz: Float, r: Float, g: Float, b: Float, emissive: Float = 0f, alpha: Float = 1f) {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, x, 0f, z)
+            Matrix.rotateM(modelMatrix, 0, yDeg, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, rollDeg, 0f, 0f, 1f)
+            Matrix.translateM(modelMatrix, 0, lx, ly, lz)
+            Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+            GLES20.glUniform3f(worldShader.uColorTint, r, g, b)
+            GLES20.glUniform1f(worldShader.uAlpha, alpha)
+            GLES20.glUniform1f(worldShader.uUseTex, 0f)
+            GLES20.glUniform1f(worldShader.uEmissive, emissive)
+            unitBoxMesh.draw(worldShader)
+        }
+
+        // Main chassis lower body
+        localBox(0f, 1.12f, 0f, wid, 1.25f, len, pri[0], pri[1], pri[2])
+        // Accent horizontal livery stripe
+        localBox(0f, 1.28f, 0f, wid + 0.04f, 0.34f, len + 0.02f, acc[0], acc[1], acc[2])
+        // Upper cabin glass ring
+        localBox(0f, 2.28f, 0f, wid - 0.06f, 1.05f, len - 0.12f, 0.10f, 0.18f, 0.26f)
+        // Roof panel
+        localBox(0f, hgt - 0.22f, 0f, wid - 0.04f, 0.38f, len - 0.18f, pri[0] * 0.92f + 0.08f, pri[1] * 0.92f + 0.08f, pri[2] * 0.92f + 0.08f)
+        // Roof AC unit
+        localBox(0f, hgt + 0.12f, -0.8f, wid * 0.62f, 0.32f, 2.6f, 0.88f, 0.90f, 0.93f)
+
+        // Category-specific iconic 3D details!
+        when (spec.bodyStyle) {
+            "CHICKEN" -> {
+                // Iconic Guatemalan chrome roof rack + bright decorative crown
+                localBox(0f, hgt + 0.28f, -0.5f, wid * 0.88f, 0.28f, len * 0.68f, 0.78f, 0.82f, 0.86f)
+                localBox(0f, 1.72f, 0f, wid + 0.06f, 0.18f, len + 0.04f, 0.16f, 0.78f, 0.42f)
+                localBox(0f, 0.68f, len * 0.51f, wid * 0.96f, 0.36f, 0.26f, 0.85f, 0.88f, 0.92f) // Chrome bumper
+            }
+            "DOUBLE_DECK" -> {
+                // Second passenger deck!
+                localBox(0f, hgt - 0.78f, -0.2f, wid - 0.08f, 0.92f, len - 0.28f, 0.10f, 0.20f, 0.28f)
+                localBox(0f, hgt + 0.02f, -0.2f, wid - 0.06f, 0.25f, len - 0.28f, acc[0], acc[1], acc[2])
+            }
+            "SCHOOL" -> {
+                localBox(0f, 0.92f, len * 0.50f, wid * 0.88f, 0.56f, 0.35f, 0.12f, 0.14f, 0.16f)
+            }
+        }
+
+        // Front windshield & side mirrors
+        localBox(0f, 2.25f, len * 0.495f, wid * 0.90f, 1.0f, 0.08f, 0.16f, 0.28f, 0.38f, alpha = 0.88f)
+        localBox(wid * 0.58f, 2.15f, len * 0.42f, 0.20f, 0.55f, 0.28f, 0.14f, 0.16f, 0.18f)
+        localBox(-wid * 0.58f, 2.15f, len * 0.42f, 0.20f, 0.55f, 0.28f, 0.14f, 0.16f, 0.18f)
+
+        // Glowing route destination LED sign
+        localBox(0f, hgt - 0.42f, len * 0.498f, wid * 0.62f, 0.22f, 0.09f, 1.0f, 0.68f, 0.12f, emissive = 0.95f)
+
+        // Front bumper & grille
+        localBox(0f, 0.55f, len * 0.49f, wid * 0.96f, 0.34f, 0.18f, 0.16f, 0.18f, 0.20f)
+
+        // Animated passenger door (slides outward and backward along +X side)
+        val doorOffX = doorAnim * 0.45f
+        val doorOffZ = -doorAnim * 1.1f
+        localBox(wid * 0.51f + doorOffX, 1.50f, len * 0.28f + doorOffZ, 0.12f, 2.0f, 1.25f, 0.84f, 0.88f, 0.92f)
+
+        // Headlights & night beams
+        val hlEmissive = if (lightsOn) 1.0f else 0.15f
+        localBox(-wid * 0.36f, 0.84f, len * 0.505f, 0.42f, 0.24f, 0.10f, 1.0f, 0.96f, 0.82f, emissive = hlEmissive)
+        localBox(wid * 0.36f, 0.84f, len * 0.505f, 0.42f, 0.24f, 0.10f, 1.0f, 0.96f, 0.82f, emissive = hlEmissive)
+        if (lightsOn) {
+            // Volumetric light cone glow on road
+            localBox(-wid * 0.34f, 0.18f, len * 0.5f + 7.5f, 2.2f, 0.06f, 14f, 1.0f, 0.94f, 0.72f, emissive = 0.95f, alpha = 0.18f)
+            localBox(wid * 0.34f, 0.18f, len * 0.5f + 7.5f, 2.2f, 0.06f, 14f, 1.0f, 0.94f, 0.72f, emissive = 0.95f, alpha = 0.18f)
+        }
+
+        // Brake / taillights
+        val brakeGlow = if (braking) 1.0f else 0.35f
+        localBox(-wid * 0.36f, 0.88f, -len * 0.505f, 0.48f, 0.28f, 0.10f, 1.0f, 0.12f, 0.10f, emissive = brakeGlow)
+        localBox(wid * 0.36f, 0.88f, -len * 0.505f, 0.48f, 0.28f, 0.10f, 1.0f, 0.12f, 0.10f, emissive = brakeGlow)
+
+        // Blinking amber turn signals
+        if (leftBlink) {
+            localBox(-wid * 0.44f, 1.15f, len * 0.505f, 0.26f, 0.22f, 0.12f, 1.0f, 0.68f, 0.06f, emissive = 1.0f)
+            localBox(-wid * 0.44f, 1.15f, -len * 0.505f, 0.26f, 0.22f, 0.12f, 1.0f, 0.68f, 0.06f, emissive = 1.0f)
+        }
+        if (rightBlink) {
+            localBox(wid * 0.44f, 1.15f, len * 0.505f, 0.26f, 0.22f, 0.12f, 1.0f, 0.68f, 0.06f, emissive = 1.0f)
+            localBox(wid * 0.44f, 1.15f, -len * 0.505f, 0.26f, 0.22f, 0.12f, 1.0f, 0.68f, 0.06f, emissive = 1.0f)
+        }
+
+        // Wheels (front pair steers + spins!)
+        val wheelZFront = len * 0.31f
+        val wheelZRear = -len * 0.29f
+        val wheelOffsets = listOf(
+            Triple(-wid * 0.48f, wheelZFront, true),
+            Triple(wid * 0.48f, wheelZFront, true),
+            Triple(-wid * 0.48f, wheelZRear, false),
+            Triple(wid * 0.48f, wheelZRear, false)
+        )
+        val spinDeg = wheelSpin * VecMath.RAD_TO_DEG
+        val steerDeg = -steerVisual * 26f
+        for ((wx, wz, isFront) in wheelOffsets) {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, x, 0f, z)
+            Matrix.rotateM(modelMatrix, 0, yDeg, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, wx, 0.52f, wz)
+            if (isFront) Matrix.rotateM(modelMatrix, 0, steerDeg, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, spinDeg, 1f, 0f, 0f)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+            GLES20.glUniform3f(worldShader.uColorTint, 1f, 1f, 1f)
+            GLES20.glUniform1f(worldShader.uAlpha, 1f)
+            GLES20.glUniform1f(worldShader.uUseTex, 0f)
+            GLES20.glUniform1f(worldShader.uEmissive, 0f)
+            wheelMesh.draw(worldShader)
+        }
+        // Keep compiler happy if unused locals
+        @Suppress("UNUSED_VARIABLE") val unused = cosH + sinH
+    }
+
+    private fun drawCockpitInterior(spec: BusSpec) {
+        val h = sim.busHeadingRad
+        val yDeg = h * VecMath.RAD_TO_DEG
+        val theme = sim.interiorTheme
+        val dashR = ((theme.dashHex shr 16) and 0xFF) / 255f
+        val dashG = ((theme.dashHex shr 8) and 0xFF) / 255f
+        val dashB = (theme.dashHex and 0xFF) / 255f
+        val trimR = ((theme.trimHex shr 16) and 0xFF) / 255f
+        val trimG = ((theme.trimHex shr 8) and 0xFF) / 255f
+        val trimB = (theme.trimHex and 0xFF) / 255f
+
+        val front = spec.length * 0.44f
+        val baseY = spec.height * 0.56f
+
+        fun dashPart(lx: Float, ly: Float, lz: Float, sx: Float, sy: Float, sz: Float, rotZ: Float, r: Float, g: Float, b: Float, em: Float = 0f) {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, sim.busX, 0f, sim.busZ)
+            Matrix.rotateM(modelMatrix, 0, yDeg, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, lx, baseY + ly, front + lz)
+            if (rotZ != 0f) Matrix.rotateM(modelMatrix, 0, rotZ, 0f, 0f, 1f)
+            Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+            GLES20.glUniform3f(worldShader.uColorTint, r, g, b)
+            GLES20.glUniform1f(worldShader.uAlpha, 1f)
+            GLES20.glUniform1f(worldShader.uUseTex, 0f)
+            GLES20.glUniform1f(worldShader.uEmissive, em)
+            unitBoxMesh.draw(worldShader)
+        }
+
+        // Dashboard deck & A-pillars
+        dashPart(0f, -0.18f, 0f, spec.width, 0.58f, 0.8f, 0f, dashR, dashG, dashB)
+        dashPart(-spec.width * 0.47f, 0.72f, 0.1f, 0.14f, 1.4f, 0.14f, 0f, dashR * 0.8f, dashG * 0.8f, dashB * 0.8f)
+        dashPart(spec.width * 0.47f, 0.72f, 0.1f, 0.14f, 1.4f, 0.14f, 0f, dashR * 0.8f, dashG * 0.8f, dashB * 0.8f)
+        // Glowing digital instrument screen
+        dashPart(-0.55f, 0.16f, -0.12f, 0.62f, 0.18f, 0.08f, 0f, 0.10f, 0.85f, 0.82f, em = 0.85f)
+        // Trim strip
+        dashPart(0f, 0.12f, -0.15f, spec.width * 0.92f, 0.06f, 0.06f, 0f, trimR, trimG, trimB, em = 0.25f)
+        // Animated rotating 3D steering wheel in cockpit!
+        val wheelRot = -sim.steerVisual * 115f
+        dashPart(-0.55f, 0.12f, -0.50f, 0.58f, 0.09f, 0.09f, wheelRot, 0.12f, 0.14f, 0.16f)
+        dashPart(-0.55f, 0.12f, -0.50f, 0.09f, 0.58f, 0.09f, wheelRot, 0.16f, 0.18f, 0.20f)
+        // Animated windshield wipers sweeping rain
+        val wiperAngle = sin(sim.wiperPhase) * 42f
+        dashPart(-0.35f, 0.45f, 0.34f, 0.05f, 0.78f, 0.05f, wiperAngle, 0.1f, 0.1f, 0.1f)
+        dashPart(0.55f, 0.45f, 0.34f, 0.05f, 0.78f, 0.05f, wiperAngle, 0.1f, 0.1f, 0.1f)
+    }
+
+    private fun drawTrafficVehicles(isDark: Boolean) {
+        val sirenFlash = ((System.nanoTime() / 160_000_000L) % 2L) == 0L
+        val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else 0.12f
+        val wheelSpinDeg = frameTimeSec * 360f
+        for ((idx, v) in sim.traffic.withIndex()) {
+            if (VecMath.dist2D(v.x, v.z, camPos[0], camPos[2]) > sim.settings.graphicsQuality.drawDistance) continue
+            val yDeg = v.headingRad * VecMath.RAD_TO_DEG
+            val spin = (wheelSpinDeg * (v.speed / 9f)) % 360f
+
+            val model = when (v.kind) {
+                TrafficKind.SEDAN -> if (idx % 3 == 0 && taxiModel != null) taxiModel else sedanModel
+                TrafficKind.PICKUP -> pickupModel
+                TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> boxTruckModel
+                TrafficKind.POLICE -> policeCarModel
+                TrafficKind.AMBULANCE, TrafficKind.MICROBUS -> deliveryVanModel
+            }
+
+            if (model != null) {
+                val len = if (v.kind == TrafficKind.TRUCK || v.kind == TrafficKind.FIRE_TRUCK) 7.0f else if (v.kind == TrafficKind.MICROBUS || v.kind == TrafficKind.AMBULANCE) 5.5f else 4.9f
+                val wid = if (v.kind == TrafficKind.TRUCK || v.kind == TrafficKind.FIRE_TRUCK) 2.4f else 1.95f
+                drawShadowBlob(v.x, v.z, wid * 1.35f, len * 1.12f, yDeg)
+                val tint = when (v.kind) {
+                    TrafficKind.POLICE -> null
+                    TrafficKind.SEDAN -> if (model === taxiModel) null else floatArrayOf(v.r, v.g, v.b)
+                    TrafficKind.FIRE_TRUCK -> floatArrayOf(0.88f, 0.12f, 0.12f)
+                    TrafficKind.AMBULANCE -> floatArrayOf(0.96f, 0.96f, 0.98f)
+                    else -> floatArrayOf(v.r, v.g, v.b)
+                }
+                model.draw(
+                    shader = worldShader,
+                    worldX = v.x,
+                    worldY = 0.02f,
+                    worldZ = v.z,
+                    rotYDeg = yDeg,
+                    scale = 1.0f,
+                    vpMatrix = vpMatrix,
+                    scratchModel = modelMatrix,
+                    scratchMvp = mvpMatrix,
+                    nightFactor = nightFactor,
+                    lightsOn = isDark,
+                    braking = v.speed < 0.8f,
+                    liveryTint = tint,
+                    sirenRedOn = v.kind == TrafficKind.POLICE && sirenFlash,
+                    sirenBlueOn = v.kind == TrafficKind.POLICE && !sirenFlash
+                ) { nodeName, outM ->
+                    if (nodeName.startsWith("Wheel_")) {
+                        Matrix.rotateM(outM, 0, spin, 1f, 0f, 0f)
+                    }
+                }
+                // Roof emergency lightbar for Ambulance / Fire Truck (police car has built-in LightRed/LightBlue!)
+                if (v.kind == TrafficKind.AMBULANCE || v.kind == TrafficKind.FIRE_TRUCK) {
+                    val barY = if (v.kind == TrafficKind.FIRE_TRUCK) 3.45f else 2.45f
+                    val rCol = if (sirenFlash) floatArrayOf(1f, 0.12f, 0.12f) else floatArrayOf(0.12f, 0.48f, 1f)
+                    drawBoxTransformed(v.x, barY, v.z, 1.15f, 0.24f, 0.36f, yDeg, 0f, 0f, rCol[0], rCol[1], rCol[2], emissive = 1f)
+                }
+            }
+        }
+    }
+
+    private fun drawPedestriansAndAnimals() {
+        val nightFactor = if (sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f) 0.9f else 0.1f
+        for ((idx, p) in sim.pedestrians.withIndex()) {
+            if (VecMath.dist2D(p.x, p.z, camPos[0], camPos[2]) > 140f) continue
+            drawHumanCharacter(
+                x = p.x, z = p.z, headingRad = p.headingRad,
+                walkPhase = p.walkPhase, moveSpeed = if (p.isOfficer) 0f else 2.6f,
+                shirtR = p.shirtR, shirtG = p.shirtG, shirtB = p.shirtB,
+                hasCap = p.isOfficer,
+                variant = if (p.isOfficer) 3 else if (idx % 2 == 0) 1 else 2
+            )
+        }
+        for (a in sim.animals) {
+            if (VecMath.dist2D(a.x, a.z, camPos[0], camPos[2]) > 120f) continue
+            val yDeg = a.headingRad * VecMath.RAD_TO_DEG
+            val animalModel = if (a.isCow) cowModel else horseModel
+            if (animalModel != null) {
+                val sway = sin(a.phase * 2.2f) * 8f
+                val tailWag = sin(a.phase * 3.8f) * 14f
+                drawShadowBlob(a.x, a.z, 1.2f, 2.2f, yDeg)
+                animalModel.draw(
+                    shader = worldShader,
+                    worldX = a.x,
+                    worldY = 0.02f,
+                    worldZ = a.z,
+                    rotYDeg = yDeg,
+                    scale = 1.0f,
+                    vpMatrix = vpMatrix,
+                    scratchModel = modelMatrix,
+                    scratchMvp = mvpMatrix,
+                    nightFactor = nightFactor
+                ) { nodeName, outM ->
+                    when (nodeName) {
+                        "Head" -> Matrix.rotateM(outM, 0, sway, 1f, 0f, 0f)
+                        "Tail" -> Matrix.rotateM(outM, 0, tailWag, 0f, 1f, 0f)
+                        "Leg_FL", "Leg_HR" -> Matrix.rotateM(outM, 0, sway * 1.4f, 1f, 0f, 0f)
+                        "Leg_FR", "Leg_HL" -> Matrix.rotateM(outM, 0, -sway * 1.4f, 1f, 0f, 0f)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun drawHumanCharacter(
+        x: Float, z: Float, headingRad: Float,
+        walkPhase: Float, moveSpeed: Float,
+        shirtR: Float, shirtG: Float, shirtB: Float,
+        hasCap: Boolean,
+        variant: Int = 0 // 0=Driver(casual_man), 1=casual_woman, 2=business_man, 3=soldier
+    ) {
+        val yDeg = headingRad * VecMath.RAD_TO_DEG
+        drawShadowBlob(x, z, 0.9f, 0.9f, yDeg)
+
+        val skinned = when (variant) {
+            1 -> casualWomanModel
+            2 -> businessManModel
+            3 -> soldierModel
+            else -> driverModel
+        }
+        if (skinned != null) {
+            val clip = when {
+                moveSpeed > 5.0f -> "Run"
+                moveSpeed > 0.35f -> "Walk"
+                else -> "Idle"
+            }
+            val animT = if (clip == "Idle") frameTimeSec + (x * 0.13f + z * 0.19f) else (walkPhase / 6.28318f) * if (clip == "Run") 0.7f else 1.1f
+            skinned.draw(
+                shader = skinnedShader,
+                worldX = x,
+                worldY = 0.02f,
+                worldZ = z,
+                rotYDeg = yDeg,
+                scale = 1.0f,
+                clipName = clip,
+                timeSec = animT,
+                vpMatrix = vpMatrix,
+                lightDir = lightDir,
+                lightColor = sunColor,
+                ambientColor = ambientColor,
+                fogColor = fogColor,
+                fogStart = activeFogStart,
+                fogEnd = activeFogEnd,
+                camPos = camPos
+            )
+            // Restore worldShader for subsequent non-skinned GLB/mesh draw calls
+            worldShader.use()
+            return
+        }
+
+        // Fallback procedural character (only if GLB failed to load)
+        val swingAmt = (moveSpeed / 5.5f).coerceIn(0f, 1.2f)
+        val legSwing = sin(walkPhase) * 26f * swingAmt
+        val armSwing = -sin(walkPhase) * 22f * swingAmt
+        val bob = abs(sin(walkPhase)) * 0.06f * swingAmt
+
+        fun part(lx: Float, ly: Float, lz: Float, sx: Float, sy: Float, sz: Float, rotX: Float, r: Float, g: Float, b: Float) {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, x, bob, z)
+            Matrix.rotateM(modelMatrix, 0, yDeg, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, lx, ly, lz)
+            if (rotX != 0f) Matrix.rotateM(modelMatrix, 0, rotX, 1f, 0f, 0f)
+            Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+            GLES20.glUniform3f(worldShader.uColorTint, r, g, b)
+            GLES20.glUniform1f(worldShader.uAlpha, 1f)
+            GLES20.glUniform1f(worldShader.uUseTex, 0f)
+            GLES20.glUniform1f(worldShader.uEmissive, 0f)
+            unitBoxMesh.draw(worldShader)
+        }
+
+        part(-0.14f, 0.42f, 0f, 0.18f, 0.80f, 0.20f, legSwing, 0.16f, 0.20f, 0.28f)
+        part(0.14f, 0.42f, 0f, 0.18f, 0.80f, 0.20f, -legSwing, 0.16f, 0.20f, 0.28f)
+        part(0f, 1.12f, 0f, 0.46f, 0.64f, 0.26f, 0f, shirtR, shirtG, shirtB)
+        part(-0.32f, 1.08f, 0f, 0.14f, 0.58f, 0.16f, armSwing, shirtR * 0.92f, shirtG * 0.92f, shirtB * 0.92f)
+        part(0.32f, 1.08f, 0f, 0.14f, 0.58f, 0.16f, -armSwing, shirtR * 0.92f, shirtG * 0.92f, shirtB * 0.92f)
+        part(0f, 1.62f, 0f, 0.30f, 0.32f, 0.30f, 0f, 0.84f, 0.66f, 0.52f)
+        if (hasCap) {
+            part(0f, 1.79f, 0.04f, 0.32f, 0.11f, 0.36f, 0f, 0.09f, 0.20f, 0.34f)
+        } else {
+            part(0f, 1.76f, 0f, 0.31f, 0.10f, 0.31f, 0f, 0.18f, 0.14f, 0.12f)
+        }
+    }
+
+    private fun drawInteriorScene() {
+        GLES20.glClearColor(0.12f, 0.11f, 0.10f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        val b = sim.activeBuilding
+        val type = b?.interiorType ?: InteriorType.CAFE
+
+        // Inside-room cozy third-person camera
+        camPos[0] = sim.interiorX * 0.55f
+        camPos[1] = 4.2f
+        camPos[2] = sim.interiorZ + 6.5f
+        Matrix.setLookAtM(viewMatrix, 0, camPos[0], camPos[1], camPos[2], sim.interiorX, 1.3f, sim.interiorZ - 1.2f, 0f, 1f, 0f)
+        Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+
+        worldShader.use()
+        GLES20.glUniform3f(worldShader.uLightDir, 0.2f, 1f, 0.3f)
+        GLES20.glUniform3f(worldShader.uLightColor, 1f, 0.92f, 0.78f)
+        GLES20.glUniform3f(worldShader.uAmbientColor, 0.62f, 0.58f, 0.52f)
+        GLES20.glUniform3f(worldShader.uFogColor, 0.12f, 0.11f, 0.10f)
+        GLES20.glUniform1f(worldShader.uFogStart, 30f)
+        GLES20.glUniform1f(worldShader.uFogEnd, 65f)
+        GLES20.glUniform3fv(worldShader.uCameraPos, 1, camPos, 0)
+        GLES20.glUniform1i(worldShader.uTex, 0)
+
+        // Floor
+        VecMath.buildModelMatrix(modelMatrix, 0f, 0f, 0f, 0f, 0f, 0f, 12.5f, 0.2f, 10.5f)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+        GLES20.glUniform3f(worldShader.uColorTint, 1f, 1f, 1f)
+        GLES20.glUniform1f(worldShader.uAlpha, 1f)
+        GLES20.glUniform1f(worldShader.uUseTex, 1f)
+        GLES20.glUniform1f(worldShader.uEmissive, 0f)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.interiorFloorId)
+        unitBoxMesh.draw(worldShader)
+
+        // Walls
+        val (wr, wg, wb) = when (type) {
+            InteriorType.CAFE -> Triple(0.92f, 0.80f, 0.62f)
+            InteriorType.TERMINAL_OFFICE -> Triple(0.76f, 0.84f, 0.90f)
+            InteriorType.COLONIAL_HOUSE -> Triple(0.95f, 0.84f, 0.64f)
+            InteriorType.WORKSHOP_BAY -> Triple(0.55f, 0.60f, 0.65f)
+            InteriorType.CUSTOMS_OFFICE -> Triple(0.72f, 0.78f, 0.84f)
+            InteriorType.MARKET -> Triple(0.90f, 0.64f, 0.50f)
+        }
+        drawBoxTransformed(0f, 2.2f, -5.0f, 12.6f, 4.4f, 0.4f, 0f, 0f, 0f, wr, wg, wb)
+        drawBoxTransformed(-6.2f, 2.2f, 0f, 0.4f, 4.4f, 10.4f, 0f, 0f, 0f, wr * 0.92f, wg * 0.92f, wb * 0.92f)
+        drawBoxTransformed(6.2f, 2.2f, 0f, 0.4f, 4.4f, 10.4f, 0f, 0f, 0f, wr * 0.92f, wg * 0.92f, wb * 0.92f)
+
+        // Interactive counter / furniture depending on interior type
+        drawBoxTransformed(0f, 0.6f, -2.8f, 5.8f, 1.2f, 1.2f, 0f, 0f, 0f, 0.46f, 0.30f, 0.18f)
+        drawBoxTransformed(0f, 1.55f, -2.8f, 1.2f, 0.55f, 0.55f, 0f, 0f, 0f, 0.12f, 0.82f, 0.76f, emissive = 0.65f)
+        // Tables & chairs
+        drawBoxTransformed(-3.4f, 0.45f, 0.6f, 1.8f, 0.9f, 1.2f, 0f, 0f, 0f, 0.60f, 0.38f, 0.22f)
+        drawBoxTransformed(3.4f, 0.45f, 0.6f, 1.8f, 0.9f, 1.2f, 0f, 0f, 0f, 0.60f, 0.38f, 0.22f)
+        // Exit mat glowing cyan
+        drawBoxTransformed(0f, 0.12f, 4.3f, 2.8f, 0.08f, 1.2f, 0f, 0f, 0f, 0.10f, 0.92f, 0.82f, emissive = 0.9f, alpha = 0.65f)
+
+        // NPC behind counter (business_man) & controllable player driver (casual_man)
+        drawHumanCharacter(0f, -3.9f, 0f, 0f, 0f, 0.92f, 0.62f, 0.16f, hasCap = true, variant = 2)
+        drawHumanCharacter(sim.interiorX, sim.interiorZ, sim.playerHeadingRad, sim.playerWalkPhase, sim.playerSpeed, 0.09f, 0.72f, 0.68f, hasCap = true, variant = 0)
+    }
+
+    private fun drawRain() {
+        val count = sim.settings.graphicsQuality.rainCount.coerceAtMost(sim.rainDrops.size)
+        val bx = if (sim.playerMode == PlayerMode.DRIVING) sim.busX else sim.playerX
+        val bz = if (sim.playerMode == PlayerMode.DRIVING) sim.busZ else sim.playerZ
+        GLES20.glUniform1f(worldShader.uUseTex, 0f)
+        GLES20.glUniform1f(worldShader.uEmissive, 0.85f)
+        GLES20.glUniform1f(worldShader.uAlpha, 0.45f)
+        GLES20.glUniform3f(worldShader.uColorTint, 0.78f, 0.88f, 1.0f)
+        for (i in 0 until count) {
+            val d = sim.rainDrops[i]
+            VecMath.buildModelMatrix(modelMatrix, bx + d.x, d.y, bz + d.z, 0f, 0f, 10f, 1f, 1f, 1f)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+            rainQuadMesh.draw(worldShader)
+        }
+    }
+
+    private fun drawGaragePreview() {
+        GLES20.glClearColor(0.06f, 0.09f, 0.13f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        val angleRad = garageOrbitDeg * VecMath.DEG_TO_RAD
+        camPos[0] = sin(angleRad) * 16.5f
+        camPos[1] = 4.8f
+        camPos[2] = cos(angleRad) * 16.5f
+        Matrix.setLookAtM(viewMatrix, 0, camPos[0], camPos[1], camPos[2], 0f, 1.55f, 0f, 0f, 1f, 0f)
+        Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+
+        worldShader.use()
+        GLES20.glUniform3f(worldShader.uLightDir, 0.55f, 0.9f, 0.45f)
+        GLES20.glUniform3f(worldShader.uLightColor, 1f, 0.96f, 0.90f)
+        GLES20.glUniform3f(worldShader.uAmbientColor, 0.52f, 0.58f, 0.66f)
+        GLES20.glUniform3f(worldShader.uFogColor, 0.06f, 0.09f, 0.13f)
+        GLES20.glUniform1f(worldShader.uFogStart, 30f)
+        GLES20.glUniform1f(worldShader.uFogEnd, 90f)
+        GLES20.glUniform3fv(worldShader.uCameraPos, 1, camPos, 0)
+        GLES20.glUniform1i(worldShader.uTex, 0)
+
+        // Showroom turntable floor
+        drawBoxTransformed(0f, -0.25f, 0f, 22f, 0.5f, 22f, 0f, 0f, 0f, 0.12f, 0.16f, 0.22f)
+        drawBoxTransformed(0f, 0.02f, 0f, 16f, 0.06f, 16f, 0f, 0f, 0f, 0.09f, 0.72f, 0.68f, emissive = 0.55f, alpha = 0.35f)
+
+        val spec = garagePreviewBus ?: sim.activeBusSpec ?: return
+        drawBusModel(
+            spec = spec,
+            x = 0f, z = 0f, headingRad = 0f,
+            primaryHex = garagePreviewPrimaryHex,
+            accentHex = garagePreviewAccentHex,
+            lightsOn = true, braking = false,
+            leftBlink = false, rightBlink = false,
+            doorAnim = 0f, wheelSpin = 0f, steerVisual = 0f,
+            pitchDeg = 0f, rollDeg = 0f
+        )
+    }
+}

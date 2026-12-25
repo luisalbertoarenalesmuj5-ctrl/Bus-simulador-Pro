@@ -1,0 +1,192 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.data.model.ControlStyle
+import com.example.data.model.GraphicsQuality
+import com.example.data.model.SimSettings
+import com.example.data.model.WeatherType
+import com.example.ui.theme.CockpitCard
+import com.example.ui.theme.CockpitPanel
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HighwayAmber
+import com.example.ui.theme.QuetzalCyan
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VolcanicBg
+
+@Composable
+fun SettingsScreen(
+    settings: SimSettings,
+    currentTime: Float,
+    currentWeather: WeatherType,
+    onUpdateSettings: ((SimSettings) -> SimSettings) -> Unit,
+    onSetTime: (Float) -> Unit,
+    onSetWeather: (WeatherType) -> Unit,
+    onBack: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(VolcanicBg)
+            .safeDrawingPadding()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.clip(CircleShape).background(CockpitPanel).testTag("settings_back_button")
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
+            }
+            Column {
+                Text("CONFIGURACIÓN DEL SIMULADOR", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
+                Text("Orientación horizontal 16:9 bloqueada permanentemente", style = MaterialTheme.typography.bodyMedium, color = QuetzalCyan)
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Left: Controls & Graphics
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CockpitPanel)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("SISTEMA DE DIRECCIÓN", style = MaterialTheme.typography.labelLarge, color = QuetzalCyan)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ControlStyle.entries.forEach { st ->
+                        OptionChip(st.label, settings.controlStyle == st, Modifier.weight(1f)) {
+                            onUpdateSettings { it.copy(controlStyle = st) }
+                        }
+                    }
+                }
+
+                Text("CALIDAD GRÁFICA 3D", style = MaterialTheme.typography.labelLarge, color = QuetzalCyan)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GraphicsQuality.entries.forEach { q ->
+                        OptionChip(q.label, settings.graphicsQuality == q, Modifier.weight(1f)) {
+                            onUpdateSettings { it.copy(graphicsQuality = q) }
+                        }
+                    }
+                }
+
+                ToggleRow("Caja de cambios automática", settings.autoGearbox) { v ->
+                    onUpdateSettings { it.copy(autoGearbox = v) }
+                }
+                ToggleRow("Mostrar minimapa GPS", settings.showMinimap) { v ->
+                    onUpdateSettings { it.copy(showMinimap = v) }
+                }
+                ToggleRow("Espejos retrovisores en cabina", settings.showMirrors) { v ->
+                    onUpdateSettings { it.copy(showMirrors = v) }
+                }
+            }
+
+            // Right: Audio, Weather, Time
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(CockpitPanel)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("VOLUMEN MAESTRO (${(settings.masterVolume * 100).toInt()}%)", style = MaterialTheme.typography.labelLarge, color = HighwayAmber)
+                Slider(
+                    value = settings.masterVolume,
+                    onValueChange = { v -> onUpdateSettings { it.copy(masterVolume = v) } },
+                    colors = SliderDefaults.colors(thumbColor = HighwayAmber, activeTrackColor = HighwayAmber)
+                )
+
+                Text("HORA DEL DÍA (${"%02d:00".format(currentTime.toInt())})", style = MaterialTheme.typography.labelLarge, color = HighwayAmber)
+                Slider(
+                    value = currentTime,
+                    valueRange = 0f..23.5f,
+                    onValueChange = onSetTime,
+                    colors = SliderDefaults.colors(thumbColor = QuetzalCyan, activeTrackColor = QuetzalCyan)
+                )
+
+                Text("CLIMA DEL MUNDO", style = MaterialTheme.typography.labelLarge, color = HighwayAmber)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WeatherType.entries.forEach { w ->
+                        OptionChip(w.label, currentWeather == w, Modifier.weight(1f)) {
+                            onSetWeather(w)
+                        }
+                    }
+                }
+                Text(
+                    text = "Créditos 3D: Autobuses, vehículos, personajes, animales, árboles, edificios y mobiliario por vinish.dev (CC BY 4.0)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) QuetzalCyan else CockpitCard)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) Color(0xFF061519) else TextPrimary
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
