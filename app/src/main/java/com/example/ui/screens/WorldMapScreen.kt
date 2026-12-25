@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -328,8 +329,8 @@ private fun GuatemalaDetailCanvas(
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             fun toMap(wx: Float, wz: Float): Offset {
-                val u = ((wx + 440f) / 760f).coerceIn(0f, 1f)
-                val v = ((wz + 120f) / 500f).coerceIn(0f, 1f)
+                val u = ((wx + 590f) / 1140f).coerceIn(0f, 1f)
+                val v = ((wz + 380f) / 910f).coerceIn(0f, 1f)
                 return Offset(u * size.width, v * size.height)
             }
 
@@ -338,13 +339,22 @@ private fun GuatemalaDetailCanvas(
             val lb = toMap(-335f, 240f)
             drawRect(Color(0xFF0E6BA8), topLeft = lt, size = Size(lb.x - lt.x, lb.y - lt.y))
 
+            // Base Central de Buses yard footprint
+            val dTop = toMap(84f, -78f)
+            val dBot = toMap(176f, -7f)
+            drawRect(
+                color = RouteEmerald.copy(alpha = 0.55f),
+                topLeft = dTop,
+                size = Size((dBot.x - dTop.x).coerceAtLeast(10f), (dBot.y - dTop.y).coerceAtLeast(8f))
+            )
+
             // Highway network
             for (r in roads) {
                 drawLine(
                     color = if (r.isCobble) HighwayAmber else Color(0xFF64748B),
                     start = toMap(r.x1, r.z1),
                     end = toMap(r.x2, r.z2),
-                    strokeWidth = if (r.width >= 13f) 11f else 7.5f,
+                    strokeWidth = if (r.width >= 13f) 8.5f else 5.8f,
                     cap = StrokeCap.Round
                 )
             }
@@ -354,18 +364,25 @@ private fun GuatemalaDetailCanvas(
                 val pt = toMap(c.x, c.z)
                 val isSel = c.id == selectedCity.id
                 if (isSel) drawCircle(QuetzalCyan.copy(alpha = 0.3f), radius = 24f, center = pt)
-                drawCircle(if (c.hasBorderControl) HighwayAmber else if (isSel) RouteEmerald else QuetzalCyan, radius = 10f, center = pt)
+                val pinColor = when {
+                    c.id == "base_buses" -> RouteEmerald
+                    c.hasBorderControl -> HighwayAmber
+                    isSel -> RouteEmerald
+                    else -> QuetzalCyan
+                }
+                drawCircle(pinColor, radius = if (c.id == "base_buses") 11.5f else 9.5f, center = pt)
                 drawCircle(Color.White, radius = 3.5f, center = pt)
             }
         }
-        Row(
+        LazyRow(
             modifier = Modifier
                 .align(Alignment.TopStart)
+                .fillMaxWidth()
                 .background(Color(0xAA08131E), RoundedCornerShape(8.dp))
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            cities.forEach { c ->
+            items(cities, key = { it.id }) { c ->
                 Text(
                     text = c.shortName,
                     style = MaterialTheme.typography.labelSmall,

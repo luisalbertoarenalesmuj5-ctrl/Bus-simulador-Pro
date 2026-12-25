@@ -321,20 +321,29 @@ fun GuatemalaMinimap(
             .testTag("gps_minimap")
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Map world coords [-430..290] x [-110..360] into minimap
+            // Map expanded world coords [-590..550] x [-380..530] into minimap
             fun toMap(wx: Float, wz: Float): Offset {
-                val u = ((wx + 430f) / 720f).coerceIn(0f, 1f)
-                val v = ((wz + 110f) / 470f).coerceIn(0f, 1f)
+                val u = ((wx + 590f) / 1140f).coerceIn(0f, 1f)
+                val v = ((wz + 380f) / 910f).coerceIn(0f, 1f)
                 return Offset(u * size.width, v * size.height)
             }
 
             // Lake Atitlán water blot
-            val lTop = toMap(-520f, 0f)
-            val lBot = toMap(-340f, 240f)
+            val lTop = toMap(-525f, 0f)
+            val lBot = toMap(-335f, 240f)
             drawRect(
                 color = Color(0x88189AB4),
                 topLeft = lTop,
                 size = Size(lBot.x - lTop.x, lBot.y - lTop.y)
+            )
+
+            // Base Central de Buses yard rectangle
+            val dTop = toMap(84f, -78f)
+            val dBot = toMap(176f, -7f)
+            drawRect(
+                color = RouteEmerald.copy(alpha = 0.72f),
+                topLeft = dTop,
+                size = Size((dBot.x - dTop.x).coerceAtLeast(6f), (dBot.y - dTop.y).coerceAtLeast(5f))
             )
 
             // Roads
@@ -343,7 +352,7 @@ fun GuatemalaMinimap(
                     color = if (r.isCobble) HighwayAmber.copy(alpha = 0.85f) else Color(0xFF6B8096),
                     start = toMap(r.x1, r.z1),
                     end = toMap(r.x2, r.z2),
-                    strokeWidth = if (r.width >= 13f) 5.5f else 3.8f,
+                    strokeWidth = if (r.width >= 13f) 4.4f else 2.9f,
                     cap = StrokeCap.Round
                 )
             }
@@ -362,10 +371,14 @@ fun GuatemalaMinimap(
                 drawCircle(color = RouteEmerald, radius = 6.5f, center = pDst)
             }
 
-            // City pins
+            // City pins (emerald for Base Central de Buses)
             for (c in cities) {
                 val pt = toMap(c.x, c.z)
-                drawCircle(color = HighwayAmber, radius = 3.6f, center = pt)
+                drawCircle(
+                    color = if (c.id == "base_buses") RouteEmerald else HighwayAmber,
+                    radius = if (c.id == "base_buses") 4.2f else 3.2f,
+                    center = pt
+                )
             }
 
             // Player directional chevron

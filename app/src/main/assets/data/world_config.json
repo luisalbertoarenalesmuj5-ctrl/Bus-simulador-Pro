@@ -6,7 +6,7 @@
       "title": "Etapa 1: Guatemala",
       "countries": ["Guatemala"],
       "playable": true,
-      "summary": "6 ciudades y puntos fronterizos explorables: Ciudad de Guatemala, Antigua, Lago Atitlán, Escuintla, Quetzaltenango y Aduana Pedro de Alvarado.",
+      "summary": "10 ciudades, aduana y tu Base Central de Buses: Capital, Antigua, Atitlán, Escuintla, Xela, Aduana Sur, Cobán, Huehuetenango, Chiquimula y Retalhuleu.",
       "mapX": 0.255,
       "mapY": 0.505
     },
@@ -86,6 +86,19 @@
       "biome": "URBAN"
     },
     {
+      "id": "base_buses",
+      "name": "Base Central de Buses",
+      "shortName": "Base Flota",
+      "region": "Cochera Principal • Este Capital",
+      "description": "Patio y hangar techado con 7 bahías donde se guarda toda tu flota, gasolinera privada, taller y oficina de garaje.",
+      "x": 130.0,
+      "z": -24.0,
+      "hasGasStation": true,
+      "hasWorkshop": true,
+      "hasBorderControl": false,
+      "biome": "URBAN"
+    },
+    {
       "id": "antigua",
       "name": "Antigua Guatemala",
       "shortName": "Antigua",
@@ -149,6 +162,58 @@
       "hasWorkshop": true,
       "hasBorderControl": false,
       "biome": "HIGHLAND"
+    },
+    {
+      "id": "coban",
+      "name": "Cobán",
+      "shortName": "Cobán",
+      "region": "Alta Verapaz • Norte",
+      "description": "Bosque nuboso y pinos del norte, nueva terminal regional, mercado y conexión a la Franja Transversal.",
+      "x": 110.0,
+      "z": -260.0,
+      "hasGasStation": true,
+      "hasWorkshop": true,
+      "hasBorderControl": false,
+      "biome": "HIGHLAND"
+    },
+    {
+      "id": "huehuetenango",
+      "name": "Huehuetenango",
+      "shortName": "Huehue",
+      "region": "Noroccidente • Cuchumatanes",
+      "description": "Carretera de montaña de gran altura hacia el oeste con gasolinera, plaza y vista panorámica.",
+      "x": -360.0,
+      "z": -220.0,
+      "hasGasStation": true,
+      "hasWorkshop": false,
+      "hasBorderControl": false,
+      "biome": "HIGHLAND"
+    },
+    {
+      "id": "chiquimula",
+      "name": "Chiquimula",
+      "shortName": "Chiquimula",
+      "region": "Oriente • Corredor Este",
+      "description": "Hub oriental con amplias avenidas, torres modernas, taller y autopista directa a Aduana Sur.",
+      "x": 380.0,
+      "z": -40.0,
+      "hasGasStation": true,
+      "hasWorkshop": true,
+      "hasBorderControl": false,
+      "biome": "URBAN"
+    },
+    {
+      "id": "retalhuleu",
+      "name": "Retalhuleu",
+      "shortName": "Reu",
+      "region": "Costa Sur • Pacífico",
+      "description": "Palmeras tropicales y autopista costera rápida que une Xela con Escuintla y el sur.",
+      "x": -320.0,
+      "z": 440.0,
+      "hasGasStation": true,
+      "hasWorkshop": false,
+      "hasBorderControl": false,
+      "biome": "COASTAL"
     }
   ]
 }

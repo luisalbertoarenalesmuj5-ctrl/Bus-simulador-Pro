@@ -130,6 +130,10 @@ class SimViewModel(application: Application) : AndroidViewModel(application) {
             override fun onTicketDeskOpened() {
                 navigateTo(GameScreen.ROUTES)
             }
+
+            override fun onGarageOpened() {
+                navigateTo(GameScreen.GARAGE)
+            }
         }
 
         simulation = SimWorldSimulation(world, controls, audio, callbacks)
@@ -150,6 +154,7 @@ class SimViewModel(application: Application) : AndroidViewModel(application) {
                 val theme = runCatching {
                     InteriorTheme.valueOf(ob?.interiorTheme ?: "CLASSIC")
                 }.getOrDefault(InteriorTheme.CLASSIC)
+                simulation.fleetColors = owned.associate { it.busId to it.primaryColorHex }
                 simulation.applyBusState(
                     spec = spec,
                     primary = ob?.primaryColorHex ?: spec.defaultPrimaryColor,

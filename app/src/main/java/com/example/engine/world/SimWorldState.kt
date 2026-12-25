@@ -25,6 +25,7 @@ interface SimulationCallbacks {
     fun onBannerMessage(message: String)
     fun onConditionPersist(busId: String, fuelRatio: Float, damageRatio: Float)
     fun onTicketDeskOpened()
+    fun onGarageOpened()
 }
 
 /**
@@ -45,6 +46,7 @@ class SimWorldSimulation(
     @Volatile var engineLevel: Int = 1
     @Volatile var brakeLevel: Int = 1
     @Volatile var activeMission: ActiveMissionState? = null
+    @Volatile var fleetColors: Map<String, String> = emptyMap()
     @Volatile var isPlaying: Boolean = false
     @Volatile var isPaused: Boolean = false
 
@@ -213,7 +215,8 @@ class SimWorldSimulation(
     private fun spawnAnimals() {
         val rng = Random(55)
         val spots = listOf(
-            Pair(-95f, 20f), Pair(-280f, 35f), Pair(-120f, 220f), Pair(80f, 195f)
+            Pair(-95f, 20f), Pair(-280f, 35f), Pair(-120f, 220f), Pair(80f, 195f),
+            Pair(50f, -180f), Pair(-240f, -200f), Pair(310f, 80f), Pair(-180f, 390f)
         )
         spots.forEach { (sx, sz) ->
             for (i in 0 until 2) {
@@ -255,12 +258,18 @@ class SimWorldSimulation(
 
     fun teleportToCity(cityId: String) {
         val c = world.cities.firstOrNull { it.id == cityId } ?: return
-        busX = c.x + 2f
-        busZ = c.z + 10f
+        if (cityId == "base_buses") {
+            busX = 130f
+            busZ = -18f
+            busHeadingRad = Math.PI.toFloat() // facing north straight into the 7 bus bays
+        } else {
+            busX = c.x + 2f
+            busZ = c.z + 10f
+            busHeadingRad = if (cityId == "antigua") (-Math.PI / 2).toFloat() else Math.PI.toFloat()
+        }
         speedMs = 0f
         playerMode = PlayerMode.DRIVING
         activeBuilding = null
-        busHeadingRad = if (cityId == "antigua") (-Math.PI / 2).toFloat() else Math.PI.toFloat()
         showBanner("Ubicado en ${c.name}")
     }
 
@@ -459,6 +468,7 @@ class SimWorldSimulation(
                 audio.triggerChime()
                 showBanner("Aduana aprobada • Paso libre autorizado")
             }
+            InteractionKind.OPEN_GARAGE -> callbacks.onGarageOpened()
             InteractionKind.NONE -> Unit
         }
     }
@@ -866,6 +876,8 @@ class SimWorldSimulation(
                         InteractionPrompt(InteractionKind.REPAIR, "REPARAR AUTOBÚS", "Taller completo", cost = ((damageRatio * 750f).toInt() + 120))
                     interiorZ < -1.0f && b?.interiorType == InteriorType.CUSTOMS_OFFICE ->
                         InteractionPrompt(InteractionKind.BORDER_CHECK, "SELLAR ADUANA", "Abrir barrera sur")
+                    interiorZ < -1.0f && b?.interiorType == InteriorType.DEPOT_OFFICE ->
+                        InteractionPrompt(InteractionKind.OPEN_GARAGE, "ABRIR GARAJE", "Gestionar flota en base")
                     else -> InteractionPrompt()
                 }
             }
@@ -907,6 +919,8 @@ class SimWorldSimulation(
                                 ServiceKind.BORDER_GATE -> if (borderGateOpenAnim < 0.5f) {
                                     InteractionPrompt(InteractionKind.BORDER_CHECK, "CONTROL ADUANA", "Solicitar paso fronterizo")
                                 } else null
+                                ServiceKind.GARAGE_DEPOT ->
+                                    InteractionPrompt(InteractionKind.OPEN_GARAGE, "GARAJE DE FLOTA", "Cambiar o pintar buses")
                             }
                             if (zonePrompt != null) break
                         }

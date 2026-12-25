@@ -42,31 +42,54 @@ class SimRenderer(
     private var activeBusModelPath: String = ""
     private var garageBusModel: GlbModel? = null
     private var garageBusModelPath: String = ""
+    private val depotBusModels = mutableMapOf<String, GlbModel>()
+    private var depotLoadedCount = 0
 
     // Traffic GLBs
     private var sedanModel: GlbModel? = null
     private var taxiModel: GlbModel? = null
+    private var suvModel: GlbModel? = null
+    private var hatchbackModel: GlbModel? = null
+    private var sportsCarModel: GlbModel? = null
     private var pickupModel: GlbModel? = null
     private var boxTruckModel: GlbModel? = null
     private var policeCarModel: GlbModel? = null
     private var deliveryVanModel: GlbModel? = null
+    private var cargoTruck6x6Model: GlbModel? = null
+    private var mrapModel: GlbModel? = null
 
     // Environment & Prop GLBs
     private var pineTreeModel: GlbModel? = null
     private var oakTreeModel: GlbModel? = null
     private var fanPalmModel: GlbModel? = null
+    private var roundBushModel: GlbModel? = null
+    private var floweringShrubModel: GlbModel? = null
     private var streetLightModel: GlbModel? = null
+    private var utilityPoleModel: GlbModel? = null
     private var stopSignModel: GlbModel? = null
     private var speedLimitSignModel: GlbModel? = null
     private var roadBarrierModel: GlbModel? = null
+    private var roadWorksSignModel: GlbModel? = null
     private var trafficSignalModel: GlbModel? = null
     private var foodCartModel: GlbModel? = null
+    private var vendingMachineModel: GlbModel? = null
+    private var litterBinModel: GlbModel? = null
+    private var dumpsterModel: GlbModel? = null
+    private var billboardModel: GlbModel? = null
+    private var fireHydrantModel: GlbModel? = null
     private var cornerCafeModel: GlbModel? = null
     private var familyHouseModel: GlbModel? = null
+    private var mediterraneanVillaModel: GlbModel? = null
+    private var townhousesModel: GlbModel? = null
+    private var apartmentBlockModel: GlbModel? = null
+    private var apartmentBlock02Model: GlbModel? = null
+    private var supermarketModel: GlbModel? = null
+    private var fountainPlazaModel: GlbModel? = null
 
     // Rural Animal GLBs
     private var cowModel: GlbModel? = null
     private var horseModel: GlbModel? = null
+    private var sheepModel: GlbModel? = null
 
     // GPU-Skinned Animated Human Character GLBs (Idle / Walk / Run)
     private var driverModel: GlbSkinnedModel? = null
@@ -166,30 +189,51 @@ class SimRenderer(
         buildDynamicPrimitiveMeshes()
         busShelterModel = GlbModel.loadFromAssets(context, "models/bus_shelter_with_light_box.glb")
 
-        // Traffic vehicles (lightweight ~95-106 KB each)
+        // Traffic vehicles (lightweight ~94-108 KB each)
         sedanModel = GlbModel.loadFromAssets(context, "models/sedan_01.glb")
         taxiModel = GlbModel.loadFromAssets(context, "models/taxi_01.glb")
+        suvModel = GlbModel.loadFromAssets(context, "models/suv_01.glb")
+        hatchbackModel = GlbModel.loadFromAssets(context, "models/hatchback_01.glb")
+        sportsCarModel = GlbModel.loadFromAssets(context, "models/sports_car_01.glb")
         pickupModel = GlbModel.loadFromAssets(context, "models/pickup_truck_01.glb")
         boxTruckModel = GlbModel.loadFromAssets(context, "models/box_truck_01.glb")
         policeCarModel = GlbModel.loadFromAssets(context, "models/police_car_01.glb")
         deliveryVanModel = GlbModel.loadFromAssets(context, "models/delivery_van_01.glb")
+        cargoTruck6x6Model = GlbModel.loadFromAssets(context, "models/cargo_truck_6x6.glb")
+        mrapModel = GlbModel.loadFromAssets(context, "models/mrap_4x4.glb")
 
         // Environment, trees, street props & landmark buildings
         pineTreeModel = GlbModel.loadFromAssets(context, "models/pine_tree.glb")
         oakTreeModel = GlbModel.loadFromAssets(context, "models/oak_tree.glb")
         fanPalmModel = GlbModel.loadFromAssets(context, "models/fan_palm.glb")
+        roundBushModel = GlbModel.loadFromAssets(context, "models/round_bush.glb")
+        floweringShrubModel = GlbModel.loadFromAssets(context, "models/flowering_shrub.glb")
         streetLightModel = GlbModel.loadFromAssets(context, "models/street_light.glb")
+        utilityPoleModel = GlbModel.loadFromAssets(context, "models/utility_pole.glb")
         stopSignModel = GlbModel.loadFromAssets(context, "models/stop_sign.glb")
         speedLimitSignModel = GlbModel.loadFromAssets(context, "models/speed_limit_sign.glb")
         roadBarrierModel = GlbModel.loadFromAssets(context, "models/road_barrier.glb")
+        roadWorksSignModel = GlbModel.loadFromAssets(context, "models/road_works_sign.glb")
         trafficSignalModel = GlbModel.loadFromAssets(context, "models/traffic_signal.glb")
         foodCartModel = GlbModel.loadFromAssets(context, "models/food_cart.glb")
+        vendingMachineModel = GlbModel.loadFromAssets(context, "models/vending_machine.glb")
+        litterBinModel = GlbModel.loadFromAssets(context, "models/litter_bin.glb")
+        dumpsterModel = GlbModel.loadFromAssets(context, "models/dumpster.glb")
+        billboardModel = GlbModel.loadFromAssets(context, "models/billboard.glb")
+        fireHydrantModel = GlbModel.loadFromAssets(context, "models/fire_hydrant.glb")
         cornerCafeModel = GlbModel.loadFromAssets(context, "models/corner_cafe.glb")
         familyHouseModel = GlbModel.loadFromAssets(context, "models/family_house.glb")
+        mediterraneanVillaModel = GlbModel.loadFromAssets(context, "models/mediterranean_villa.glb")
+        townhousesModel = GlbModel.loadFromAssets(context, "models/townhouses.glb")
+        apartmentBlockModel = GlbModel.loadFromAssets(context, "models/apartment_block_01.glb")
+        apartmentBlock02Model = GlbModel.loadFromAssets(context, "models/apartment_block_02.glb")
+        supermarketModel = GlbModel.loadFromAssets(context, "models/supermarket.glb")
+        fountainPlazaModel = GlbModel.loadFromAssets(context, "models/fountain_plaza.glb")
 
         // Rural animals
         cowModel = GlbModel.loadFromAssets(context, "models/cow.glb")
         horseModel = GlbModel.loadFromAssets(context, "models/horse.glb")
+        sheepModel = GlbModel.loadFromAssets(context, "models/sheep.glb")
 
         // Animated human characters (Idle / Walk / Run skeletal animations)
         driverModel = GlbSkinnedModel.loadFromAssets(context, "models/casual_man.glb")
@@ -209,7 +253,7 @@ class SimRenderer(
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
         val aspect = width.toFloat() / height.coerceAtLeast(1).toFloat()
-        Matrix.perspectiveM(projMatrix, 0, 56f, aspect, 0.35f, 540f)
+        Matrix.perspectiveM(projMatrix, 0, 56f, aspect, 0.35f, 900f)
     }
 
     private fun buildSkyQuad() {
@@ -242,9 +286,9 @@ class SimRenderer(
     private fun buildStaticWorldMeshes() {
         val w = sim.world
 
-        // Terrain
+        // Terrain covering expanded Guatemala world
         groundMesh = MeshBuilder(512).apply {
-            addPlaneY(-60f, 0f, 120f, 1500f, 1500f, 0.92f, 0.98f, 0.88f, 68f, 68f)
+            addPlaneY(-20f, 0f, 70f, 2400f, 2400f, 0.92f, 0.98f, 0.88f, 108f, 108f)
         }.build()
 
         // Lake Atitlán
@@ -253,7 +297,7 @@ class SimRenderer(
         }.build()
 
         // Roads separated by texture
-        val asphaltMb = MeshBuilder(8192)
+        val asphaltMb = MeshBuilder(16384)
         val cobbleMb = MeshBuilder(2048)
         for (r in w.roads) {
             if (r.isCobble) {
@@ -265,6 +309,9 @@ class SimRenderer(
         // Central terminal apron + gas pads
         asphaltMb.addPlaneY(10f, 0.025f, -8f, 34f, 22f, 0.85f, 0.86f, 0.88f, 2f, 2f)
         asphaltMb.addPlaneY(14f, 0.025f, 44f, 18f, 16f, 0.85f, 0.86f, 0.88f, 1f, 1f)
+        // Base Central de Buses paved courtyard & entrance apron
+        asphaltMb.addPlaneY(130f, 0.026f, -42.5f, 92f, 71f, 0.82f, 0.85f, 0.88f, 6f, 5f)
+        asphaltMb.addPlaneY(130f, 0.026f, -5.5f, 34f, 11f, 0.82f, 0.85f, 0.88f, 2f, 1f)
         asphaltRoadsMesh = asphaltMb.build()
         cobbleRoadsMesh = cobbleMb.build()
 
@@ -276,7 +323,11 @@ class SimRenderer(
 
         for (b in w.buildings) {
             // Skip primitive boxes for landmarks rendered with detailed real GLB models
-            if (b.id == "gt_cafe" || b.id == "ant_house1" || b.id == "ant_house2" || b.id == "ant_house3") {
+            if (b.id == "gt_cafe" || b.id == "ant_house1" || b.id == "ant_house2" || b.id == "ant_house3" ||
+                b.id == "pan_cafe" || b.id == "chiq_t1" ||
+                b.id == "gt_t1" || b.id == "gt_t2" || b.id == "gt_t3" || b.id == "gt_t4" ||
+                b.id == "ant_market" || b.id == "esc_market"
+            ) {
                 if (b.explorable) {
                     bulbsMb.addBox(
                         b.x + b.doorOffsetX, 2.75f, b.z + b.doorOffsetZ,
@@ -340,6 +391,35 @@ class SimRenderer(
 
         // Panajachel wooden pier into Lake Atitlán
         propsMb.addBox(-382f, 0.5f, 120f, 28f, 0.4f, 4.8f, 0.52f, 0.35f, 0.20f)
+
+        // Base Central de Buses — Cochera Principal (perimeter walls, entrance arch, 7-bay hangar canopy & lane stripes)
+        // Perimeter concrete walls with wide 32m open entrance gate (x = 114..146, z = -9)
+        propsMb.addBox(84f, 1.4f, -43.5f, 0.9f, 2.8f, 70f, 0.66f, 0.70f, 0.74f)   // West wall
+        propsMb.addBox(176f, 1.4f, -43.5f, 0.9f, 2.8f, 70f, 0.66f, 0.70f, 0.74f)  // East wall
+        propsMb.addBox(130f, 1.8f, -78f, 93f, 3.6f, 1.1f, 0.56f, 0.60f, 0.64f)    // North wall
+        propsMb.addBox(99f, 1.2f, -9f, 30f, 2.4f, 0.8f, 0.66f, 0.70f, 0.74f)      // Front-left wall
+        propsMb.addBox(161f, 1.2f, -9f, 30f, 2.4f, 0.8f, 0.66f, 0.70f, 0.74f)     // Front-right wall
+        // Entrance arch & illuminated signage beam
+        propsMb.addBox(114f, 4.0f, -9f, 1.6f, 8.0f, 1.6f, 0.14f, 0.20f, 0.28f)
+        propsMb.addBox(146f, 4.0f, -9f, 1.6f, 8.0f, 1.6f, 0.14f, 0.20f, 0.28f)
+        propsMb.addBox(130f, 7.6f, -9f, 34f, 1.8f, 2.2f, 0.08f, 0.36f, 0.44f)
+        bulbsMb.addBox(130f, 7.6f, -7.75f, 26f, 0.7f, 0.25f, 0.12f, 0.95f, 0.88f)
+        bulbsMb.addBox(130f, 7.6f, -10.25f, 26f, 0.7f, 0.25f, 0.12f, 0.95f, 0.88f)
+        // Grand covered hangar roof over the 7 bus parking bays (z = -58, 6.8m clear height!)
+        propsMb.addBox(130f, 7.2f, -58f, 88f, 0.75f, 23f, 0.16f, 0.24f, 0.32f)
+        propsMb.addBox(130f, 7.68f, -46.8f, 88f, 0.55f, 0.7f, 0.09f, 0.64f, 0.58f) // Teal fascia trim
+        val hangarPillarsX = floatArrayOf(87f, 112f, 136f, 160f, 173f)
+        for (px in hangarPillarsX) {
+            propsMb.addBox(px, 3.6f, -47.5f, 0.7f, 7.2f, 0.7f, 0.78f, 0.82f, 0.86f)
+            propsMb.addBox(px, 3.6f, -68.5f, 0.7f, 7.2f, 0.7f, 0.78f, 0.82f, 0.86f)
+        }
+        // Emissive ceiling strips + yellow bay floor lines for all 7 bus bays
+        for (bay in w.depotBays) {
+            propsMb.addBox(bay.x - 4.8f, 0.05f, -58f, 0.28f, 0.04f, 16.5f, 0.95f, 0.74f, 0.14f)
+            propsMb.addBox(bay.x + 4.8f, 0.05f, -58f, 0.28f, 0.04f, 16.5f, 0.95f, 0.74f, 0.14f)
+            propsMb.addBox(bay.x, 0.05f, -66.5f, 4.2f, 0.04f, 0.45f, 0.95f, 0.74f, 0.14f)
+            bulbsMb.addBox(bay.x, 6.72f, -58f, 0.55f, 0.16f, 8.5f, 0.96f, 0.96f, 0.88f)
+        }
 
         // Volcano silhouettes
         for (v in w.volcanoes) {
@@ -429,6 +509,9 @@ class SimRenderer(
 
         // Draw imported 3D buildings, trees, street lamps, signs, barriers & food carts
         drawWorldGlbProps(isDark)
+
+        // Draw all parked fleet buses inside Base Central de Buses (lazy-loaded near the depot!)
+        drawDepotParkedBuses(isDark)
 
         // Draw glowing service zone / GPS markers
         drawZoneAndGpsMarkers(frameTimeSec)
@@ -726,15 +809,93 @@ class SimRenderer(
             }
         }
         familyHouseModel?.let { m ->
-            val houses = arrayOf(
-                floatArrayOf(-164f, -56f, 0f, 0.94f),
-                floatArrayOf(-164f, -22f, 180f, 0.92f),
-                floatArrayOf(-202f, -22f, 180f, 0.94f)
+            if (VecMath.dist2D(-164f, -22f, camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, -164f, 0.02f, -22f, 180f, 0.92f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        mediterraneanVillaModel?.let { m ->
+            val villas = arrayOf(
+                floatArrayOf(-164f, -56f, 0f, 0.72f),
+                floatArrayOf(-202f, -22f, 180f, 0.72f),
+                floatArrayOf(-342f, 116f, -90f, 0.68f)
             )
-            for (h in houses) {
-                if (VecMath.dist2D(h[0], h[1], camPos[0], camPos[2]) < maxDist) {
-                    m.draw(worldShader, h[0], 0.02f, h[1], h[2], h[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            for (v in villas) {
+                if (VecMath.dist2D(v[0], v[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, v[0], 0.02f, v[1], v[2], v[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
+            }
+        }
+        townhousesModel?.let { m ->
+            val blocks = arrayOf(
+                floatArrayOf(-46f, 62f, 0f, 0.92f),
+                floatArrayOf(64f, 264f, -90f, 0.92f),
+                floatArrayOf(-222f, 326f, 0f, 0.92f)
+            )
+            for (th in blocks) {
+                if (VecMath.dist2D(th[0], th[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, th[0], 0.02f, th[1], th[2], th[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        apartmentBlockModel?.let { m ->
+            val towers = arrayOf(
+                floatArrayOf(-28f, -28f, 0f, 1.08f),
+                floatArrayOf(28f, 28f, -90f, 0.92f),
+                floatArrayOf(66f, -34f, 180f, 1.05f)
+            )
+            for (tw in towers) {
+                if (VecMath.dist2D(tw[0], tw[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, tw[0], 0.02f, tw[1], tw[2], tw[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        apartmentBlock02Model?.let { m ->
+            val towers2 = arrayOf(
+                floatArrayOf(-48f, -26f, 90f, 1.12f),
+                floatArrayOf(46f, -28f, 180f, 1.18f),
+                floatArrayOf(-66f, -34f, 0f, 1.15f)
+            )
+            for (tw in towers2) {
+                if (VecMath.dist2D(tw[0], tw[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, tw[0], 0.02f, tw[1], tw[2], tw[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        fountainPlazaModel?.let { m ->
+            val plazas = arrayOf(
+                floatArrayOf(-48f, 24f, 0f, 0.68f),
+                floatArrayOf(-150f, -78f, 0f, 0.68f),
+                floatArrayOf(-220f, 304f, 0f, 0.66f),
+                floatArrayOf(-324f, 152f, 0f, 0.62f)
+            )
+            for (pl in plazas) {
+                if (VecMath.dist2D(pl[0], pl[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, pl[0], 0.02f, pl[1], pl[2], pl[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        supermarketModel?.let { m ->
+            val markets = arrayOf(
+                floatArrayOf(-198f, -56f, 0f, 0.36f),
+                floatArrayOf(-12f, 260f, 180f, 0.35f)
+            )
+            for (mk in markets) {
+                if (VecMath.dist2D(mk[0], mk[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, mk[0], 0.02f, mk[1], mk[2], mk[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        // Parked fictional security patrol vehicles at Frontera Pedro de Alvarado
+        cargoTruck6x6Model?.let { m ->
+            if (VecMath.dist2D(218f, 324f, camPos[0], camPos[2]) < maxDist) {
+                drawShadowBlob(218f, 324f, 3.2f, 8.2f, -90f)
+                m.draw(worldShader, 218f, 0.02f, 324f, -90f, 0.92f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, lightsOn = isDark)
+            }
+        }
+        mrapModel?.let { m ->
+            if (VecMath.dist2D(244f, 324f, camPos[0], camPos[2]) < maxDist) {
+                drawShadowBlob(244f, 324f, 3.2f, 7.6f, -90f)
+                m.draw(worldShader, 244f, 0.02f, 324f, -90f, 0.88f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, lightsOn = isDark)
             }
         }
 
@@ -751,6 +912,82 @@ class SimRenderer(
             for (c in carts) {
                 if (VecMath.dist2D(c[0], c[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, c[0], 0.02f, c[1], c[2], 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+
+        // Vending machines, litter bins & dumpsters around terminals, stops, markets & workshops
+        vendingMachineModel?.let { m ->
+            val machines = arrayOf(
+                floatArrayOf(12.5f, -14.2f, 0f),
+                floatArrayOf(25.2f, 230.2f, 0f),
+                floatArrayOf(-224.2f, 271.0f, 0f),
+                floatArrayOf(-175.8f, -31.2f, 180f)
+            )
+            for (vm in machines) {
+                if (VecMath.dist2D(vm[0], vm[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, vm[0], 0.02f, vm[1], vm[2], 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        litterBinModel?.let { m ->
+            val bins = arrayOf(
+                floatArrayOf(9.0f, 8.8f),
+                floatArrayOf(-9.5f, -9.2f),
+                floatArrayOf(-169.2f, -31.5f),
+                floatArrayOf(-352.0f, 130.8f),
+                floatArrayOf(31.8f, 231.0f),
+                floatArrayOf(209.8f, 301.5f),
+                floatArrayOf(-217.2f, 271.5f)
+            )
+            for (bn in bins) {
+                if (VecMath.dist2D(bn[0], bn[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, bn[0], 0.02f, bn[1], 0f, 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        dumpsterModel?.let { m ->
+            val dumpsters = arrayOf(
+                floatArrayOf(-29.8f, 27.5f, 90f),
+                floatArrayOf(-33.5f, 48.0f, 90f),
+                floatArrayOf(-209.5f, -56.0f, 0f),
+                floatArrayOf(53.2f, 262.0f, 90f)
+            )
+            for (dp in dumpsters) {
+                if (VecMath.dist2D(dp[0], dp[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, dp[0], 0.02f, dp[1], dp[2], 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+
+        // Highway billboards along Autopista Palín-Escuintla & Capital approaches
+        billboardModel?.let { m ->
+            val boards = arrayOf(
+                floatArrayOf(15f, 92f, 0f),
+                floatArrayOf(-88f, -14f, 90f),
+                floatArrayOf(115f, 250f, 30f)
+            )
+            for (bb in boards) {
+                if (VecMath.dist2D(bb[0], bb[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, bb[0], 0.02f, bb[1], bb[2], 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+
+        // City street fire hydrants & checkpoint road-works signs
+        fireHydrantModel?.let { m ->
+            val hydrants = arrayOf(floatArrayOf(8.5f, -16f), floatArrayOf(-8.5f, 16f), floatArrayOf(-168f, -46f))
+            for (fh in hydrants) {
+                if (VecMath.dist2D(fh[0], fh[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, fh[0], 0.02f, fh[1], 0f, 1.25f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        roadWorksSignModel?.let { m ->
+            val signs = arrayOf(floatArrayOf(210f, 304f, 90f), floatArrayOf(26f, 233f, 0f), floatArrayOf(-146f, -34f, -90f))
+            for (rs in signs) {
+                if (VecMath.dist2D(rs[0], rs[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, rs[0], 0.02f, rs[1], rs[2], 1.1f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
@@ -777,6 +1014,24 @@ class SimRenderer(
             }
         }
 
+        // Utility poles lining highway corridors
+        utilityPoleModel?.let { m ->
+            val poles = arrayOf(
+                floatArrayOf(10f, 68f, 0f),
+                floatArrayOf(15f, 118f, 0f),
+                floatArrayOf(22f, 178f, 0f),
+                floatArrayOf(-88f, -2f, 18f),
+                floatArrayOf(-136f, -18f, 18f),
+                floatArrayOf(108f, 248f, -26f),
+                floatArrayOf(176f, 282f, -26f)
+            )
+            for (p in poles) {
+                if (VecMath.dist2D(p[0], p[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, p[0], 0.02f, p[1], p[2], 0.95f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+
         // Real 3D Stop & Speed Limit signs
         for (s in sim.world.signs) {
             if (VecMath.dist2D(s.x, s.z, camPos[0], camPos[2]) > maxDist) continue
@@ -799,15 +1054,159 @@ class SimRenderer(
             val rot = ((t.x * 17f + t.z * 31f) % 360f)
             model.draw(worldShader, t.x, 0.02f, t.z, rot, t.scale * 0.68f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
         }
+
+        // Lush bushes & flowering shrubs framing plazas, stops, colonial streets & terminal apron
+        roundBushModel?.let { m ->
+            val bushes = arrayOf(
+                floatArrayOf(-38f, 16f, 0f, 0.95f),
+                floatArrayOf(-58f, 32f, 45f, 1.05f),
+                floatArrayOf(14f, -11f, 90f, 0.8f),
+                floatArrayOf(-142f, -72f, 20f, 0.95f),
+                floatArrayOf(-160f, -66f, 140f, 0.88f),
+                floatArrayOf(-346f, 134f, 60f, 0.92f),
+                floatArrayOf(-334f, 158f, 110f, 0.95f),
+                floatArrayOf(-210f, 294f, 15f, 0.92f),
+                floatArrayOf(22f, 232f, 80f, 0.82f),
+                floatArrayOf(202f, 300f, 35f, 0.85f)
+            )
+            for (b in bushes) {
+                if (VecMath.dist2D(b[0], b[1], camPos[0], camPos[2]) < treeDist) {
+                    m.draw(worldShader, b[0], 0.02f, b[1], b[2], b[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        floweringShrubModel?.let { m ->
+            val shrubs = arrayOf(
+                floatArrayOf(-38f, 32f, 25f, 0.9f),
+                floatArrayOf(-58f, 16f, 160f, 0.85f),
+                floatArrayOf(-142f, -84f, 75f, 0.95f),
+                floatArrayOf(-158f, -84f, 195f, 0.9f),
+                floatArrayOf(-172f, -26f, 10f, 0.82f),
+                floatArrayOf(-346f, 110f, 130f, 0.88f),
+                floatArrayOf(-316f, 148f, 50f, 0.9f),
+                floatArrayOf(-230f, 296f, 110f, 0.9f),
+                floatArrayOf(35f, 232f, 40f, 0.82f)
+            )
+            for (sh in shrubs) {
+                if (VecMath.dist2D(sh[0], sh[1], camPos[0], camPos[2]) < treeDist) {
+                    m.draw(worldShader, sh[0], 0.02f, sh[1], sh[2], sh[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        // Extra GLB landmarks in the 4 new regional cities (Cobán, Huehuetenango, Chiquimula, Retalhuleu)
+        apartmentBlockModel?.let { m ->
+            val eastTowers = arrayOf(floatArrayOf(356f, -64f, 0f, 1.0f), floatArrayOf(336f, -64f, 90f, 0.92f))
+            for (tw in eastTowers) {
+                if (VecMath.dist2D(tw[0], tw[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, tw[0], 0.02f, tw[1], tw[2], tw[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        apartmentBlock02Model?.let { m ->
+            if (VecMath.dist2D(422f, -64f, camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, 422f, 0.02f, -64f, -90f, 1.05f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        fountainPlazaModel?.let { m ->
+            val newPlazas = arrayOf(
+                floatArrayOf(110f, -296f, 0f, 0.65f),   // Cobán central plaza
+                floatArrayOf(-360f, -258f, 0f, 0.62f),  // Huehuetenango plaza
+                floatArrayOf(380f, -84f, 0f, 0.65f),    // Chiquimula plaza
+                floatArrayOf(-346f, 466f, 0f, 0.62f)    // Retalhuleu plaza
+            )
+            for (pl in newPlazas) {
+                if (VecMath.dist2D(pl[0], pl[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, pl[0], 0.02f, pl[1], pl[2], pl[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+        townhousesModel?.let { m ->
+            val newBlocks = arrayOf(
+                floatArrayOf(68f, -238f, 0f, 0.9f),
+                floatArrayOf(-396f, -198f, 90f, 0.9f),
+                floatArrayOf(426f, -18f, -90f, 0.9f),
+                floatArrayOf(-272f, 466f, 0f, 0.9f)
+            )
+            for (th in newBlocks) {
+                if (VecMath.dist2D(th[0], th[1], camPos[0], camPos[2]) < maxDist) {
+                    m.draw(worldShader, th[0], 0.02f, th[1], th[2], th[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                }
+            }
+        }
+    }
+
+    private fun drawDepotParkedBuses(isDark: Boolean) {
+        val distToDepot = VecMath.dist2D(130f, -42f, camPos[0], camPos[2])
+        if (distToDepot > 280f) {
+            if (depotBusModels.isNotEmpty()) {
+                for (m in depotBusModels.values) {
+                    if (m !== activeBusModel && m !== garageBusModel) m.release()
+                }
+                depotBusModels.clear()
+                depotLoadedCount = 0
+            }
+            return
+        }
+        if (distToDepot > 175f) return
+
+        val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else 0.16f
+        val activeId = sim.activeBusSpec?.id ?: "urbano_gt42"
+        var loadedThisFrame = false
+
+        for (bay in sim.world.depotBays) {
+            // If this is the bus currently driven out of the depot, draw a glowing cyan reserved floor strip
+            if (bay.busId == activeId && VecMath.dist2D(sim.busX, sim.busZ, bay.x, bay.z) > 10f) {
+                drawBoxTransformed(bay.x, 0.08f, bay.z, 3.6f, 0.05f, 11.2f, 0f, 0f, 0f, 0.09f, 0.92f, 0.85f, emissive = 0.72f, alpha = 0.25f)
+                continue
+            }
+            if (VecMath.dist2D(sim.busX, sim.busZ, bay.x, bay.z) < 6f) continue
+
+            val path = glbPathForBus(bay.busId)
+            var model = depotBusModels[bay.busId]
+            if (model == null) {
+                model = when {
+                    path == activeBusModelPath && activeBusModel != null -> activeBusModel
+                    path == garageBusModelPath && garageBusModel != null -> garageBusModel
+                    !loadedThisFrame -> {
+                        loadedThisFrame = true
+                        GlbModel.loadFromAssets(context, path)?.also {
+                            depotBusModels[bay.busId] = it
+                            depotLoadedCount++
+                        }
+                    }
+                    else -> null
+                }
+            }
+            if (model != null) {
+                val savedHex = sim.fleetColors[bay.busId]
+                val tint = if (savedHex != null) VecMath.hexToRgb(savedHex) else null
+                drawShadowBlob(bay.x, bay.z, 3.6f, 11.8f, bay.rotYDeg)
+                model.draw(
+                    shader = worldShader,
+                    worldX = bay.x,
+                    worldY = 0.02f,
+                    worldZ = bay.z,
+                    rotYDeg = bay.rotYDeg,
+                    scale = 1.0f,
+                    vpMatrix = vpMatrix,
+                    scratchModel = modelMatrix,
+                    scratchMvp = mvpMatrix,
+                    nightFactor = nightFactor,
+                    lightsOn = isDark,
+                    liveryTint = tint
+                )
+            }
+        }
     }
 
     private fun drawZoneAndGpsMarkers(timeSec: Float) {
         val pulse = 0.72f + 0.28f * sin(timeSec * 4.5f)
-        // Service zones (gas, workshop, border)
+        // Service zones (gas, workshop, border, fleet depot garage)
         for (sz in sim.world.serviceZones) {
             val (r, g, b) = when (sz.kind.name) {
                 "GAS" -> Triple(0.98f, 0.65f, 0.12f)
                 "WORKSHOP" -> Triple(0.22f, 0.74f, 0.96f)
+                "GARAGE_DEPOT" -> Triple(0.10f, 0.92f, 0.78f)
                 else -> Triple(0.95f, 0.28f, 0.28f)
             }
             drawBoxTransformed(sz.x, 0.08f, sz.z, 5.5f * pulse, 0.08f, 5.5f * pulse, 0f, 0f, 0f, r, g, b, emissive = 0.85f, alpha = 0.38f)
@@ -1121,7 +1520,13 @@ class SimRenderer(
             val spin = (wheelSpinDeg * (v.speed / 9f)) % 360f
 
             val model = when (v.kind) {
-                TrafficKind.SEDAN -> if (idx % 3 == 0 && taxiModel != null) taxiModel else sedanModel
+                TrafficKind.SEDAN -> when (idx % 5) {
+                    0 -> taxiModel ?: sedanModel
+                    1 -> suvModel ?: sedanModel
+                    2 -> hatchbackModel ?: sedanModel
+                    3 -> sportsCarModel ?: sedanModel
+                    else -> sedanModel
+                }
                 TrafficKind.PICKUP -> pickupModel
                 TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> boxTruckModel
                 TrafficKind.POLICE -> policeCarModel
@@ -1182,10 +1587,10 @@ class SimRenderer(
                 variant = if (p.isOfficer) 3 else if (idx % 2 == 0) 1 else 2
             )
         }
-        for (a in sim.animals) {
+        for ((idx, a) in sim.animals.withIndex()) {
             if (VecMath.dist2D(a.x, a.z, camPos[0], camPos[2]) > 120f) continue
             val yDeg = a.headingRad * VecMath.RAD_TO_DEG
-            val animalModel = if (a.isCow) cowModel else horseModel
+            val animalModel = if (a.isCow) cowModel else if (idx % 2 == 0 && sheepModel != null) sheepModel else horseModel
             if (animalModel != null) {
                 val sway = sin(a.phase * 2.2f) * 8f
                 val tailWag = sin(a.phase * 3.8f) * 14f
@@ -1338,6 +1743,7 @@ class SimRenderer(
             InteriorType.COLONIAL_HOUSE -> Triple(0.95f, 0.84f, 0.64f)
             InteriorType.WORKSHOP_BAY -> Triple(0.55f, 0.60f, 0.65f)
             InteriorType.CUSTOMS_OFFICE -> Triple(0.72f, 0.78f, 0.84f)
+            InteriorType.DEPOT_OFFICE -> Triple(0.68f, 0.80f, 0.86f)
             InteriorType.MARKET -> Triple(0.90f, 0.64f, 0.50f)
         }
         drawBoxTransformed(0f, 2.2f, -5.0f, 12.6f, 4.4f, 0.4f, 0f, 0f, 0f, wr, wg, wb)

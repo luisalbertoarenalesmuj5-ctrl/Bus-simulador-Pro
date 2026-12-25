@@ -83,6 +83,66 @@
       "reward": 3200,
       "xpReward": 310,
       "difficulty": "Media"
+    },
+    {
+      "id": "r_base_chiquimula",
+      "title": "Corredor Oriental Express",
+      "originId": "base_buses",
+      "destinationId": "chiquimula",
+      "distanceKm": 7.4,
+      "estMinutes": 5,
+      "passengers": 32,
+      "reward": 2750,
+      "xpReward": 270,
+      "difficulty": "Media"
+    },
+    {
+      "id": "r_gt_coban",
+      "title": "Autopista de las Verapaces",
+      "originId": "guatemala_city",
+      "destinationId": "coban",
+      "distanceKm": 9.8,
+      "estMinutes": 7,
+      "passengers": 36,
+      "reward": 3450,
+      "xpReward": 340,
+      "difficulty": "Media"
+    },
+    {
+      "id": "r_coban_huehue",
+      "title": "Franja Transversal del Norte",
+      "originId": "coban",
+      "destinationId": "huehuetenango",
+      "distanceKm": 12.6,
+      "estMinutes": 9,
+      "passengers": 42,
+      "reward": 4600,
+      "xpReward": 440,
+      "difficulty": "Difícil"
+    },
+    {
+      "id": "r_xela_reu_escuintla",
+      "title": "Autopista Costera del Pacífico",
+      "originId": "quetzaltenango",
+      "destinationId": "retalhuleu",
+      "distanceKm": 6.9,
+      "estMinutes": 5,
+      "passengers": 28,
+      "reward": 2400,
+      "xpReward": 250,
+      "difficulty": "Media"
+    },
+    {
+      "id": "r_chiquimula_aduana",
+      "title": "Expreso Oriente - Aduana Sur",
+      "originId": "chiquimula",
+      "destinationId": "pedro_alvarado",
+      "distanceKm": 11.2,
+      "estMinutes": 8,
+      "passengers": 40,
+      "reward": 4150,
+      "xpReward": 395,
+      "difficulty": "Difícil"
     }
   ]
 }

@@ -148,7 +148,8 @@ enum class InteractionKind {
     BUY_COFFEE,
     ACCEPT_TICKET,
     REST_SLEEP,
-    BORDER_CHECK
+    BORDER_CHECK,
+    OPEN_GARAGE
 }
 
 data class InteractionPrompt(
