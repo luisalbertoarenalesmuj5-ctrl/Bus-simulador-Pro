@@ -217,6 +217,16 @@ fun GameHudOverlay(
                             Icon(Icons.Default.LocalGasStation, contentDescription = "Combustible", tint = if (hud.fuelRatio < 0.25f) SignalCrimson else HighwayAmber, modifier = Modifier.size(13.dp))
                             Text("${(hud.fuelRatio * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                         }
+                        if (hud.passengerCount > 0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.testTag("hud_passenger_count")
+                            ) {
+                                Icon(Icons.Default.People, contentDescription = "Pasajeros a bordo", tint = RouteEmerald, modifier = Modifier.size(13.dp))
+                                Text("${hud.passengerCount}", style = MaterialTheme.typography.labelSmall, color = RouteEmerald, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         if (hud.damageRatio > 0.02f) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Icon(Icons.Default.Build, contentDescription = "Daño", tint = SignalCrimson, modifier = Modifier.size(13.dp))

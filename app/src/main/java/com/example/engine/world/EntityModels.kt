@@ -49,6 +49,12 @@ class PassengerActor(
     val maxWalkSpeed: Float = 1.9f
 )
 
+enum class PedestrianWalkState {
+    ON_SIDEWALK,
+    WAITING_AT_CROSSWALK,
+    CROSSING
+}
+
 class PedestrianNpc(
     var x: Float,
     var z: Float,
@@ -67,8 +73,26 @@ class PedestrianNpc(
     var targetZ: Float = homeZ,
     var currentSpeed: Float = 0f,
     var cruiseSpeed: Float = 1.75f,
-    var pauseTimer: Float = 0f
+    var pauseTimer: Float = 0f,
+    var sidewalkIndex: Int = -1,
+    var sidewalkDir: Int = 1,
+    var walkState: PedestrianWalkState = PedestrianWalkState.ON_SIDEWALK,
+    var crossStartX: Float = 0f,
+    var crossStartZ: Float = 0f,
+    var crossEndX: Float = 0f,
+    var crossEndZ: Float = 0f,
+    var crossT: Float = 0f,
+    var crossSignalId: String = "",
+    var crossRoadAxis: String = "EW",
+    var crossCooldown: Float = 0f
 )
+
+enum class TrafficLightPhase {
+    NS_GREEN,
+    NS_YELLOW,
+    EW_GREEN,
+    EW_YELLOW
+}
 
 class AnimalNpc(
     var x: Float,

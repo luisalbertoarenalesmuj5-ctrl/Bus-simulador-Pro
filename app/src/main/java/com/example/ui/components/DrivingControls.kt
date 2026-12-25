@@ -70,40 +70,45 @@ fun TouchSteeringWheel(
     modifier: Modifier = Modifier
 ) {
     var visualAngle by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
-            .size(138.dp)
+            .size(144.dp)
             .testTag("steering_wheel")
             .pointerInput(Unit) {
                 detectDragGestures(
-                    onDragStart = { },
+                    onDragStart = {
+                        dragging = true
+                    },
                     onDragEnd = {
+                        dragging = false
                         visualAngle = 0f
                         onSteerChange(0f)
                     },
                     onDragCancel = {
+                        dragging = false
                         visualAngle = 0f
                         onSteerChange(0f)
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        visualAngle = (visualAngle + dragAmount.x * 0.9f).coerceIn(-120f, 120f)
-                        onSteerChange((visualAngle / 110f).coerceIn(-1f, 1f))
+                        visualAngle = (visualAngle + dragAmount.x * 1.15f).coerceIn(-125f, 125f)
+                        onSteerChange((visualAngle / 108f).coerceIn(-1f, 1f))
                     }
                 )
             },
         contentAlignment = Alignment.Center
     ) {
-        val rot = if (visualAngle != 0f) visualAngle else currentSteer * 100f
+        val rot = if (dragging || visualAngle != 0f) visualAngle else currentSteer * 104f
         Canvas(modifier = Modifier.fillMaxSize()) {
             val r = size.minDimension * 0.44f
             val center = Offset(size.width / 2f, size.height / 2f)
 
             // Outer ambient glow
             drawCircle(
-                color = Color(0x550A1017),
-                radius = r + 10f,
+                color = if (dragging) QuetzalCyan.copy(alpha = 0.22f) else Color(0x550A1017),
+                radius = r + 11f,
                 center = center
             )
 
@@ -113,13 +118,13 @@ fun TouchSteeringWheel(
                     color = Color(0xFF1F2A37),
                     radius = r,
                     center = center,
-                    style = Stroke(width = 24f)
+                    style = Stroke(width = 25f)
                 )
                 drawCircle(
-                    color = Color(0xFF3A4B60),
+                    color = if (dragging) QuetzalCyan.copy(alpha = 0.7f) else Color(0xFF3A4B60),
                     radius = r + 8f,
                     center = center,
-                    style = Stroke(width = 3f)
+                    style = Stroke(width = 3.5f)
                 )
                 // Top center amber alignment stripe
                 drawArc(
@@ -129,7 +134,7 @@ fun TouchSteeringWheel(
                     useCenter = false,
                     topLeft = Offset(center.x - r, center.y - r),
                     size = Size(r * 2f, r * 2f),
-                    style = Stroke(width = 24f, cap = StrokeCap.Butt)
+                    style = Stroke(width = 25f, cap = StrokeCap.Butt)
                 )
                 // Three sporty spokes
                 drawLine(Color(0xFF283546), center, Offset(center.x - r * 0.92f, center.y + 4f), strokeWidth = 18f, cap = StrokeCap.Round)
@@ -168,10 +173,10 @@ private fun SteerButton(isLeft: Boolean, onPress: () -> Unit, onRelease: () -> U
     var pressed by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
-            .size(66.dp)
+            .size(72.dp)
             .clip(CircleShape)
-            .background(if (pressed) QuetzalCyan.copy(alpha = 0.85f) else CockpitPanel)
-            .border(1.5.dp, if (pressed) Color.White else GlassBorder, CircleShape)
+            .background(if (pressed) QuetzalCyan.copy(alpha = 0.92f) else CockpitPanel)
+            .border(if (pressed) 2.5.dp else 1.5.dp, if (pressed) Color.White else GlassBorder, CircleShape)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -190,7 +195,7 @@ private fun SteerButton(isLeft: Boolean, onPress: () -> Unit, onRelease: () -> U
             imageVector = if (isLeft) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = if (isLeft) "Girar izquierda" else "Girar derecha",
             tint = if (pressed) Color(0xFF061519) else TextPrimary,
-            modifier = Modifier.size(36.dp)
+            modifier = Modifier.size(40.dp)
         )
     }
 }
@@ -261,33 +266,40 @@ fun VirtualJoystick(
     onMove: (Float, Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var knobOffset by remember { mutableStateOf(Offset.Zero) }
-    val maxRadius = 48f
+    var knobFrac by remember { mutableStateOf(Offset.Zero) }
 
     Box(
         modifier = modifier
-            .size(132.dp)
+            .size(136.dp)
             .clip(CircleShape)
-            .background(Color(0x88101A26))
+            .background(Color(0x99101A26))
             .border(2.dp, GlassBorder, CircleShape)
             .pointerInput(Unit) {
+                val maxPx = (size.width.coerceAtLeast(1) * 0.34f)
                 detectDragGestures(
+                    onDragStart = { startOffset ->
+                        val c = Offset(size.width / 2f, size.height / 2f)
+                        val rel = startOffset - c
+                        val d = sqrt(rel.x * rel.x + rel.y * rel.y)
+                        val clamped = if (d > maxPx) Offset(rel.x / d * maxPx, rel.y / d * maxPx) else rel
+                        knobFrac = Offset(clamped.x / maxPx, clamped.y / maxPx)
+                        onMove(knobFrac.x, knobFrac.y)
+                    },
                     onDragEnd = {
-                        knobOffset = Offset.Zero
+                        knobFrac = Offset.Zero
                         onMove(0f, 0f)
                     },
                     onDragCancel = {
-                        knobOffset = Offset.Zero
+                        knobFrac = Offset.Zero
                         onMove(0f, 0f)
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        val raw = knobOffset + dragAmount
+                        val raw = Offset(knobFrac.x * maxPx + dragAmount.x, knobFrac.y * maxPx + dragAmount.y)
                         val dist = sqrt(raw.x * raw.x + raw.y * raw.y)
-                        knobOffset = if (dist > maxRadius) {
-                            Offset(raw.x / dist * maxRadius, raw.y / dist * maxRadius)
-                        } else raw
-                        onMove(knobOffset.x / maxRadius, knobOffset.y / maxRadius)
+                        val clamped = if (dist > maxPx) Offset(raw.x / dist * maxPx, raw.y / dist * maxPx) else raw
+                        knobFrac = Offset(clamped.x / maxPx, clamped.y / maxPx)
+                        onMove(knobFrac.x, knobFrac.y)
                     }
                 )
             }
@@ -296,10 +308,12 @@ fun VirtualJoystick(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val c = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(color = QuetzalCyan.copy(alpha = 0.16f), radius = maxRadius * 1.4f, center = c)
-            val knob = c + knobOffset * 1.9f
-            drawCircle(color = QuetzalCyan, radius = 34f, center = knob)
-            drawCircle(color = Color.White.copy(alpha = 0.7f), radius = 16f, center = knob)
+            val travel = size.minDimension * 0.28f
+            drawCircle(color = QuetzalCyan.copy(alpha = 0.16f), radius = travel + size.minDimension * 0.10f, center = c)
+            val knob = Offset(c.x + knobFrac.x * travel, c.y + knobFrac.y * travel)
+            val knobR = size.minDimension * 0.17f
+            drawCircle(color = QuetzalCyan, radius = knobR, center = knob)
+            drawCircle(color = Color.White.copy(alpha = 0.72f), radius = knobR * 0.46f, center = knob)
         }
     }
 }

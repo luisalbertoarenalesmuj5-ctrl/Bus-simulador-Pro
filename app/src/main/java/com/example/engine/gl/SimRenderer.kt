@@ -116,6 +116,20 @@ class SimRenderer(
     private var horseModel: GlbModel? = null
     private var sheepModel: GlbModel? = null
 
+    // Newly downloaded Realistic Houses, Playground & Extra Cars (CC BY 4.0, vinish.dev)
+    private var modernHouseModel: GlbModel? = null
+    private var bungalowModel: GlbModel? = null
+    private var beachHouseModel: GlbModel? = null
+    private var stoneCottageModel: GlbModel? = null
+    private var victorianHouseModel: GlbModel? = null
+    private var tinyHouseModel: GlbModel? = null
+    private var logCabinModel: GlbModel? = null
+    private var aFrameCabinModel: GlbModel? = null
+    private var containerHomeModel: GlbModel? = null
+    private var playgroundModel: GlbModel? = null
+    private var raceCarModel: GlbModel? = null
+    private var rallyCarModel: GlbModel? = null
+
     // GPU-Skinned Animated Human Character GLBs (Idle / Walk / Run)
     private var driverModel: GlbSkinnedModel? = null
     private var casualWomanModel: GlbSkinnedModel? = null
@@ -177,6 +191,8 @@ class SimRenderer(
     private lateinit var lakeMesh: MeshData
     private lateinit var asphaltRoadsMesh: MeshData
     private lateinit var cobbleRoadsMesh: MeshData
+    private lateinit var sidewalksMesh: MeshData
+    private lateinit var crosswalksMesh: MeshData
     private lateinit var modernBuildingsMesh: MeshData
     private lateinit var colonialBuildingsMesh: MeshData
     private lateinit var solidPropsMesh: MeshData
@@ -300,6 +316,20 @@ class SimRenderer(
         horseModel = GlbModel.loadFromAssets(context, "models/horse.glb")
         sheepModel = GlbModel.loadFromAssets(context, "models/sheep.glb")
 
+        // Expanded realistic residential houses, cabins, playgrounds & sporty traffic cars
+        modernHouseModel = GlbModel.loadFromAssets(context, "models/modern_house.glb")
+        bungalowModel = GlbModel.loadFromAssets(context, "models/bungalow.glb")
+        beachHouseModel = GlbModel.loadFromAssets(context, "models/beach_house.glb")
+        stoneCottageModel = GlbModel.loadFromAssets(context, "models/stone_cottage.glb")
+        victorianHouseModel = GlbModel.loadFromAssets(context, "models/victorian_house.glb")
+        tinyHouseModel = GlbModel.loadFromAssets(context, "models/tiny_house.glb")
+        logCabinModel = GlbModel.loadFromAssets(context, "models/log_cabin.glb")
+        aFrameCabinModel = GlbModel.loadFromAssets(context, "models/a_frame_cabin.glb")
+        containerHomeModel = GlbModel.loadFromAssets(context, "models/container_home.glb")
+        playgroundModel = GlbModel.loadFromAssets(context, "models/playground.glb")
+        raceCarModel = GlbModel.loadFromAssets(context, "models/race_car_01.glb")
+        rallyCarModel = GlbModel.loadFromAssets(context, "models/rally_car_01.glb")
+
         // Animated human characters (Idle / Walk / Run skeletal animations)
         driverModel = GlbSkinnedModel.loadFromAssets(context, "models/casual_man.glb")
         casualWomanModel = GlbSkinnedModel.loadFromAssets(context, "models/casual_woman.glb")
@@ -365,24 +395,87 @@ class SimRenderer(
             addPlaneY(w.lakeX, 0.02f, w.lakeZ, w.lakeW, w.lakeD, 0.95f, 1f, 1f, 10f, 12f)
         }.build()
 
-        // Roads separated by texture
-        val asphaltMb = MeshBuilder(16384)
-        val cobbleMb = MeshBuilder(2048)
-        for (r in w.roads) {
+        // Roads separated by texture with subtle Y-stagger to completely eliminate intersection z-fighting!
+        val asphaltMb = MeshBuilder(24576)
+        val cobbleMb = MeshBuilder(4096)
+        val sidewalkMb = MeshBuilder(16384)
+        val crosswalkMb = MeshBuilder(16384)
+
+        w.roads.forEachIndexed { idx, r ->
+            val yStagger = 0.030f + (idx % 7) * 0.0009f
             if (r.isCobble) {
-                cobbleMb.addRoadSegment(r.x1, r.z1, r.x2, r.z2, r.width, 0.03f, 1f, 1f, 1f, 9f)
+                cobbleMb.addRoadSegment(r.x1, r.z1, r.x2, r.z2, r.width, yStagger + 0.002f, 1f, 1f, 1f, 9f)
             } else {
-                asphaltMb.addRoadSegment(r.x1, r.z1, r.x2, r.z2, r.width, 0.03f, 1f, 1f, 1f, 12f)
+                asphaltMb.addRoadSegment(r.x1, r.z1, r.x2, r.z2, r.width, yStagger, 1f, 1f, 1f, 12f)
+            }
+        }
+        // Smooth octagonal junction caps seal every corner & diagonal curve seamlessly
+        for (j in w.junctions) {
+            val target = if (j.isCobble) cobbleMb else asphaltMb
+            target.addCylinderY(j.x, 0.022f, j.z, j.radius, 0.017f, 10, 0.24f, 0.26f, 0.29f)
+        }
+        // Raised concrete sidewalks along city streets (visual pedestrian safe zones!)
+        for (sw in w.sidewalks) {
+            val dx = sw.x2 - sw.x1
+            val dz = sw.z2 - sw.z1
+            val len = kotlin.math.sqrt(dx * dx + dz * dz).coerceAtLeast(0.1f)
+            val ux = dx / len
+            val uz = dz / len
+            val nx = -uz * (sw.width * 0.5f)
+            val nz = ux * (sw.width * 0.5f)
+            val yTop = 0.095f
+            sidewalkMb.quad(
+                sw.x1 - nx, yTop, sw.z1 - nz, 0f, 0f,
+                sw.x1 + nx, yTop, sw.z1 + nz, 1f, 0f,
+                sw.x2 + nx, yTop, sw.z2 + nz, 1f, len / 6f,
+                sw.x2 - nx, yTop, sw.z2 - nz, 0f, len / 6f,
+                0f, 1f, 0f, 0.72f, 0.74f, 0.76f
+            )
+            // Subtle curb strips on both edges
+            val cx1 = -uz * (sw.width * 0.52f)
+            val cz1 = ux * (sw.width * 0.52f)
+            sidewalkMb.quad(sw.x1 - cx1, 0.01f, sw.z1 - cz1, 0f, 0f, sw.x1 - cx1, yTop, sw.z1 - cz1, 0f, 1f, sw.x2 - cx1, yTop, sw.z2 - cz1, 1f, 1f, sw.x2 - cx1, 0.01f, sw.z2 - cz1, 1f, 0f, -nx, 0f, -nz, 0.55f, 0.57f, 0.60f)
+            sidewalkMb.quad(sw.x2 + cx1, 0.01f, sw.z2 + cz1, 0f, 0f, sw.x2 + cx1, yTop, sw.z2 + cz1, 0f, 1f, sw.x1 + cx1, yTop, sw.z1 + cz1, 1f, 1f, sw.x1 + cx1, 0.01f, sw.z1 + cz1, 1f, 0f, nx, 0f, nz, 0.55f, 0.57f, 0.60f)
+        }
+        // Raised concrete boarding pads under EVERY off-road bus shelter
+        for (sh in w.busShelters) {
+            val isSide = abs(sh.rotYDeg) == 90f
+            val pw = if (isSide) 4.4f else 7.2f
+            val pd = if (isSide) 7.2f else 4.4f
+            sidewalkMb.addBox(sh.x, 0.055f, sh.z, pw, 0.09f, pd, 0.68f, 0.72f, 0.76f)
+        }
+        // Zebra crosswalk stripes & stop lines at every signalized intersection
+        for (cw in w.crosswalks) {
+            val stripes = 5
+            val step = (cw.roadWidth - 1.6f) / stripes
+            for (s in 0 until stripes) {
+                val off = -cw.roadWidth * 0.5f + 1.4f + s * step
+                if (cw.axis == "NS") {
+                    crosswalkMb.addBox(cw.x + off, 0.046f, cw.z, 0.68f, 0.02f, 2.5f, 0.96f, 0.97f, 0.98f)
+                } else {
+                    crosswalkMb.addBox(cw.x, 0.046f, cw.z + off, 2.5f, 0.02f, 0.68f, 0.96f, 0.97f, 0.98f)
+                }
+            }
+            // Yellow curb tactile warning bar on each side of crosswalk
+            val half = cw.roadWidth * 0.5f + 0.3f
+            if (cw.axis == "NS") {
+                crosswalkMb.addBox(cw.x - half, 0.052f, cw.z, 0.45f, 0.03f, 2.7f, 0.95f, 0.78f, 0.16f)
+                crosswalkMb.addBox(cw.x + half, 0.052f, cw.z, 0.45f, 0.03f, 2.7f, 0.95f, 0.78f, 0.16f)
+            } else {
+                crosswalkMb.addBox(cw.x, 0.052f, cw.z - half, 2.7f, 0.03f, 0.45f, 0.95f, 0.78f, 0.16f)
+                crosswalkMb.addBox(cw.x, 0.052f, cw.z + half, 2.7f, 0.03f, 0.45f, 0.95f, 0.78f, 0.16f)
             }
         }
         // Central terminal apron + gas pads
-        asphaltMb.addPlaneY(10f, 0.025f, -8f, 34f, 22f, 0.85f, 0.86f, 0.88f, 2f, 2f)
-        asphaltMb.addPlaneY(14f, 0.025f, 44f, 18f, 16f, 0.85f, 0.86f, 0.88f, 1f, 1f)
+        asphaltMb.addPlaneY(10f, 0.020f, -8f, 34f, 22f, 0.85f, 0.86f, 0.88f, 2f, 2f)
+        asphaltMb.addPlaneY(14f, 0.020f, 44f, 18f, 16f, 0.85f, 0.86f, 0.88f, 1f, 1f)
         // Base Central de Buses paved courtyard & entrance apron
-        asphaltMb.addPlaneY(130f, 0.026f, -42.5f, 92f, 71f, 0.82f, 0.85f, 0.88f, 6f, 5f)
-        asphaltMb.addPlaneY(130f, 0.026f, -5.5f, 34f, 11f, 0.82f, 0.85f, 0.88f, 2f, 1f)
+        asphaltMb.addPlaneY(130f, 0.021f, -42.5f, 92f, 71f, 0.82f, 0.85f, 0.88f, 6f, 5f)
+        asphaltMb.addPlaneY(130f, 0.021f, -5.5f, 34f, 11f, 0.82f, 0.85f, 0.88f, 2f, 1f)
         asphaltRoadsMesh = asphaltMb.build()
         cobbleRoadsMesh = cobbleMb.build()
+        sidewalksMesh = sidewalkMb.build()
+        crosswalksMesh = crosswalkMb.build()
 
         // Buildings grouped by facade texture
         val modMb = MeshBuilder(16384)
@@ -572,11 +665,13 @@ class SimRenderer(
         GLES20.glUniform1f(worldShader.uUltraQuality, ultraFactor)
         GLES20.glUniform1i(worldShader.uTex, 0)
 
-        // Draw static textured world
+        // Draw static textured world (layered to prevent z-fighting)
         drawMesh(groundMesh, textures.grassId, useTex = true, emissive = 0f, alpha = 1f)
         drawMesh(lakeMesh, textures.waterId, useTex = true, emissive = 0.08f, alpha = 0.94f)
         drawMesh(asphaltRoadsMesh, textures.asphaltId, useTex = true, emissive = 0f, alpha = 1f)
         drawMesh(cobbleRoadsMesh, textures.cobbleId, useTex = true, emissive = 0f, alpha = 1f)
+        drawMesh(sidewalksMesh, 0, useTex = false, emissive = 0f, alpha = 1f)
+        drawMesh(crosswalksMesh, 0, useTex = false, emissive = 0.08f, alpha = 1f)
         drawMesh(modernBuildingsMesh, textures.modernFacadeId, useTex = true, emissive = 0f, alpha = 1f)
         drawMesh(colonialBuildingsMesh, textures.colonialFacadeId, useTex = true, emissive = 0f, alpha = 1f)
         drawMesh(solidPropsMesh, 0, useTex = false, emissive = 0f, alpha = 1f)
@@ -587,10 +682,13 @@ class SimRenderer(
         // Draw border gate barrier arm (animated!)
         drawBorderGateArm()
 
+        // Draw live synchronized traffic lights at major intersections
+        drawTrafficSignals()
+
         // Draw imported 3D bus shelters with illuminated light boxes
         drawBusShelters(isDark)
 
-        // Draw imported 3D buildings, trees, street lamps, signs, barriers & food carts
+        // Draw imported 3D buildings, houses, trees, street lamps, signs, barriers & food carts
         drawWorldGlbProps(isDark)
 
         // Draw all parked fleet buses inside Base Central de Buses (lazy-loaded near the depot!)
@@ -748,11 +846,12 @@ class SimRenderer(
             eyeZ = sim.busZ + cos(angle) * 18f
             lookX = sim.busX; lookY = 2.0f; lookZ = sim.busZ
         } else if (sim.playerMode == PlayerMode.ON_FOOT) {
-            val yaw = sim.playerHeadingRad + sim.camYawOffset
+            // Independent third-person camera yaw so turning the human never spins the camera!
+            val yaw = sim.onFootCamYaw
             val pitchRad = sim.camPitchDeg.coerceIn(5f, 34f) * VecMath.DEG_TO_RAD
             val dist = 6.8f
             eyeX = sim.playerX - sin(yaw) * cos(pitchRad) * dist
-            eyeY = 2.1f + sin(pitchRad) * dist * 0.65f
+            eyeY = 2.25f + sin(pitchRad) * dist * 0.65f
             eyeZ = sim.playerZ - cos(yaw) * cos(pitchRad) * dist
             lookX = sim.playerX
             lookY = 1.65f
@@ -872,6 +971,48 @@ class SimRenderer(
         GLES20.glUniform1f(worldShader.uUseTex, 0f)
         GLES20.glUniform1f(worldShader.uEmissive, 0.35f)
         unitBoxMesh.draw(worldShader)
+    }
+
+    private fun drawTrafficSignals() {
+        val maxDist = minOf(sim.settings.graphicsQuality.drawDistance, 220f)
+        for (sig in sim.world.trafficSignals) {
+            if (!isVisible(sig.x, sig.z, maxDist, 12f)) continue
+            val phase = sim.trafficLightPhase(sig.id)
+            val nsR = phase == com.example.engine.world.TrafficLightPhase.EW_GREEN || phase == com.example.engine.world.TrafficLightPhase.EW_YELLOW
+            val nsY = phase == com.example.engine.world.TrafficLightPhase.NS_YELLOW
+            val nsG = phase == com.example.engine.world.TrafficLightPhase.NS_GREEN
+            val ewR = phase == com.example.engine.world.TrafficLightPhase.NS_GREEN || phase == com.example.engine.world.TrafficLightPhase.NS_YELLOW
+            val ewY = phase == com.example.engine.world.TrafficLightPhase.EW_YELLOW
+            val ewG = phase == com.example.engine.world.TrafficLightPhase.EW_GREEN
+
+            // Two diagonally opposite corner poles (strictly on the outer curb corners!)
+            val corner = 8.4f
+            val posts = arrayOf(
+                floatArrayOf(sig.x + corner, sig.z + corner, 0f),
+                floatArrayOf(sig.x - corner, sig.z - corner, 180f)
+            )
+            for (p in posts) {
+                val px = p[0]; val pz = p[1]
+                drawBoxTransformed(px, 2.8f, pz, 0.24f, 5.6f, 0.24f, 0f, 0f, 0f, 0.20f, 0.23f, 0.27f)
+                // NS facing light box
+                drawBoxTransformed(px, 5.2f, pz, 0.62f, 1.48f, 0.44f, 0f, 0f, 0f, 0.12f, 0.14f, 0.16f)
+                drawBoxTransformed(px, 5.66f, pz + 0.25f, 0.28f, 0.28f, 0.08f, 0f, 0f, 0f, if (nsR) 1f else 0.22f, 0.08f, 0.06f, emissive = if (nsR) 1f else 0.05f)
+                drawBoxTransformed(px, 5.20f, pz + 0.25f, 0.28f, 0.28f, 0.08f, 0f, 0f, 0f, if (nsY) 1f else 0.24f, if (nsY) 0.78f else 0.18f, 0.04f, emissive = if (nsY) 1f else 0.05f)
+                drawBoxTransformed(px, 4.74f, pz + 0.25f, 0.28f, 0.28f, 0.08f, 0f, 0f, 0f, 0.08f, if (nsG) 0.96f else 0.20f, if (nsG) 0.36f else 0.08f, emissive = if (nsG) 1f else 0.05f)
+                // Reverse NS face
+                drawBoxTransformed(px, 5.66f, pz - 0.25f, 0.28f, 0.28f, 0.08f, 0f, 0f, 0f, if (nsR) 1f else 0.22f, 0.08f, 0.06f, emissive = if (nsR) 1f else 0.05f)
+                drawBoxTransformed(px, 5.20f, pz - 0.25f, 0.28f, 0.28f, 0.08f, 0f, 0f, 0f, if (nsY) 1f else 0.24f, if (nsY) 0.78f else 0.18f, 0.04f, emissive = if (nsY) 1f else 0.05f)
+                drawBoxTransformed(px, 4.74f, pz - 0.25f, 0.28f, 0.28f, 0.08f, 0f, 0f, 0f, 0.08f, if (nsG) 0.96f else 0.20f, if (nsG) 0.36f else 0.08f, emissive = if (nsG) 1f else 0.05f)
+                // EW facing light box
+                drawBoxTransformed(px, 5.2f, pz, 0.44f, 1.48f, 0.62f, 0f, 0f, 0f, 0.12f, 0.14f, 0.16f)
+                drawBoxTransformed(px + 0.25f, 5.66f, pz, 0.08f, 0.28f, 0.28f, 0f, 0f, 0f, if (ewR) 1f else 0.22f, 0.08f, 0.06f, emissive = if (ewR) 1f else 0.05f)
+                drawBoxTransformed(px + 0.25f, 5.20f, pz, 0.08f, 0.28f, 0.28f, 0f, 0f, 0f, if (ewY) 1f else 0.24f, if (ewY) 0.78f else 0.18f, 0.04f, emissive = if (ewY) 1f else 0.05f)
+                drawBoxTransformed(px + 0.25f, 4.74f, pz, 0.08f, 0.28f, 0.28f, 0f, 0f, 0f, 0.08f, if (ewG) 0.96f else 0.20f, if (ewG) 0.36f else 0.08f, emissive = if (ewG) 1f else 0.05f)
+                drawBoxTransformed(px - 0.25f, 5.66f, pz, 0.08f, 0.28f, 0.28f, 0f, 0f, 0f, if (ewR) 1f else 0.22f, 0.08f, 0.06f, emissive = if (ewR) 1f else 0.05f)
+                drawBoxTransformed(px - 0.25f, 5.20f, pz, 0.08f, 0.28f, 0.28f, 0f, 0f, 0f, if (ewY) 1f else 0.24f, if (ewY) 0.78f else 0.18f, 0.04f, emissive = if (ewY) 1f else 0.05f)
+                drawBoxTransformed(px - 0.25f, 4.74f, pz, 0.08f, 0.28f, 0.28f, 0f, 0f, 0f, 0.08f, if (ewG) 0.96f else 0.20f, if (ewG) 0.36f else 0.08f, emissive = if (ewG) 1f else 0.05f)
+            }
+        }
     }
 
     private fun drawBusShelters(isDark: Boolean) {
@@ -1236,6 +1377,32 @@ class SimRenderer(
             }
         }
 
+        // Populated suburban houses, cottages, cabins & playgrounds lining roads and neighborhoods
+        val houseDist = minOf(maxDist * 0.72f, 235f)
+        for (hp in sim.world.houses) {
+            if (!isVisible(hp.x, hp.z, houseDist, 16f)) continue
+            val m = when (hp.kind) {
+                0 -> familyHouseModel
+                1 -> modernHouseModel ?: familyHouseModel
+                2 -> bungalowModel ?: familyHouseModel
+                3 -> beachHouseModel ?: bungalowModel
+                4 -> stoneCottageModel ?: familyHouseModel
+                5 -> victorianHouseModel ?: familyHouseModel
+                6 -> tinyHouseModel ?: familyHouseModel
+                7 -> logCabinModel ?: stoneCottageModel
+                8 -> aFrameCabinModel ?: logCabinModel
+                9 -> containerHomeModel ?: modernHouseModel
+                10 -> mediterraneanVillaModel ?: familyHouseModel
+                11 -> townhousesModel ?: familyHouseModel
+                12 -> apartmentBlockModel ?: familyHouseModel
+                13 -> apartmentBlock02Model ?: familyHouseModel
+                14 -> cornerCafeModel ?: familyHouseModel
+                15 -> playgroundModel ?: roundBushModel
+                else -> familyHouseModel
+            } ?: continue
+            m.draw(worldShader, hp.x, 0.02f, hp.z, hp.rotYDeg, hp.scale, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+        }
+
         drawCulturalLandmarks(maxDist, nightFactor)
     }
 
@@ -1592,6 +1759,11 @@ class SimRenderer(
                 }
             }
 
+            // Render seated driver + visibly seated passengers INSIDE the bus cabin!
+            if (!garagePreviewMode) {
+                drawSeatedBusPassengers(spec, x, z, headingRad, pitchDeg, rollDeg)
+            }
+
             // Projected headlight beam glow onto asphalt at night
             if (lightsOn && !garagePreviewMode) {
                 val beamLen = 14f
@@ -1724,6 +1896,96 @@ class SimRenderer(
         @Suppress("UNUSED_VARIABLE") val unused = cosH + sinH
     }
 
+    private fun drawSeatedBusPassengers(
+        spec: BusSpec,
+        x: Float, z: Float,
+        headingRad: Float,
+        pitchDeg: Float, rollDeg: Float
+    ) {
+        val yDeg = headingRad * VecMath.RAD_TO_DEG
+        val len = spec.length
+        val wid = spec.width
+        val seatY = when {
+            spec.bodyStyle == "MICRO" -> 1.12f
+            spec.bodyStyle == "DOUBLE_DECK" -> 1.32f
+            else -> 1.38f
+        }
+        val showDriver = sim.cameraMode != CameraMode.COCKPIT || sim.playerMode != PlayerMode.DRIVING
+
+        fun cabinPart(lx: Float, ly: Float, lz: Float, sx: Float, sy: Float, sz: Float, r: Float, g: Float, b: Float) {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, x, 0f, z)
+            Matrix.rotateM(modelMatrix, 0, yDeg, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, rollDeg, 0f, 0f, 1f)
+            Matrix.translateM(modelMatrix, 0, lx, ly, lz)
+            Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+            GLES20.glUniform3f(worldShader.uColorTint, r, g, b)
+            GLES20.glUniform1f(worldShader.uAlpha, 1f)
+            GLES20.glUniform1f(worldShader.uUseTex, 0f)
+            GLES20.glUniform1f(worldShader.uEmissive, 0.12f)
+            unitBoxMesh.draw(worldShader)
+        }
+
+        fun drawSeatedFigure(lx: Float, ly: Float, lz: Float, sr: Float, sg: Float, sb: Float, hr: Float, hg: Float, hb: Float, hasCap: Boolean = false) {
+            // Seated thighs/legs
+            cabinPart(lx, ly - 0.12f, lz + 0.16f, 0.36f, 0.18f, 0.38f, 0.16f, 0.20f, 0.28f)
+            // Torso & shoulders
+            cabinPart(lx, ly + 0.18f, lz - 0.02f, 0.40f, 0.48f, 0.24f, sr, sg, sb)
+            // Head
+            cabinPart(lx, ly + 0.56f, lz + 0.02f, 0.26f, 0.28f, 0.26f, hr, hg, hb)
+            // Hair / Driver cap
+            if (hasCap) {
+                cabinPart(lx, ly + 0.72f, lz + 0.06f, 0.28f, 0.09f, 0.34f, 0.08f, 0.20f, 0.34f)
+            } else {
+                cabinPart(lx, ly + 0.71f, lz + 0.0f, 0.27f, 0.09f, 0.27f, 0.16f, 0.12f, 0.10f)
+            }
+        }
+
+        // Seated Driver behind steering wheel
+        if (showDriver) {
+            val sw = activeBusModel?.steeringWheelPos
+            val dx = sw?.get(0) ?: 0.62f
+            val dz = if (sw != null) sw[2] - 0.56f else len * 0.38f
+            val dy = if (sw != null) sw[1] - 0.18f else seatY
+            drawSeatedFigure(dx, dy, dz, 0.09f, 0.70f, 0.66f, 0.84f, 0.66f, 0.52f, hasCap = true)
+        }
+
+        // Seated Passengers visibly riding along both sides of the bus cabin!
+        val count = sim.seatedPassengersCount.coerceIn(0, 14)
+        if (count <= 0) return
+        val shirtColors = arrayOf(
+            floatArrayOf(0.88f, 0.26f, 0.24f),
+            floatArrayOf(0.18f, 0.54f, 0.86f),
+            floatArrayOf(0.95f, 0.72f, 0.22f),
+            floatArrayOf(0.24f, 0.70f, 0.44f),
+            floatArrayOf(0.76f, 0.30f, 0.58f),
+            floatArrayOf(0.92f, 0.48f, 0.18f)
+        )
+        val skinColors = arrayOf(
+            floatArrayOf(0.86f, 0.68f, 0.54f),
+            floatArrayOf(0.74f, 0.54f, 0.40f),
+            floatArrayOf(0.62f, 0.44f, 0.32f),
+            floatArrayOf(0.90f, 0.74f, 0.62f)
+        )
+        val startZ = len * 0.18f
+        val rowStep = (len * 0.56f / 7f).coerceIn(0.82f, 1.25f)
+        val sideX = (wid * 0.28f).coerceAtMost(0.76f)
+        for (i in 0 until count) {
+            val row = i / 2
+            val isLeft = (i % 2 == 0)
+            val lx = if (isLeft) sideX else -sideX
+            val lz = startZ - row * rowStep
+            val sh = shirtColors[i % shirtColors.size]
+            val sk = skinColors[i % skinColors.size]
+            val deckBoost = if (spec.bodyStyle == "DOUBLE_DECK" && i >= 8) 1.52f else 0f
+            drawSeatedFigure(lx, seatY + deckBoost, lz, sh[0], sh[1], sh[2], sk[0], sk[1], sk[2])
+        }
+    }
+
     private fun drawCockpitInterior(spec: BusSpec) {
         val h = sim.busHeadingRad
         val yDeg = h * VecMath.RAD_TO_DEG
@@ -1784,11 +2046,13 @@ class SimRenderer(
             val spin = (wheelSpinDeg * (v.speed / 9f)) % 360f
 
             val model = when (v.kind) {
-                TrafficKind.SEDAN -> when (idx % 5) {
+                TrafficKind.SEDAN -> when (idx % 7) {
                     0 -> taxiModel ?: sedanModel
                     1 -> suvModel ?: sedanModel
                     2 -> hatchbackModel ?: sedanModel
                     3 -> sportsCarModel ?: sedanModel
+                    4 -> raceCarModel ?: sportsCarModel ?: sedanModel
+                    5 -> rallyCarModel ?: hatchbackModel ?: sedanModel
                     else -> sedanModel
                 }
                 TrafficKind.PICKUP -> pickupModel

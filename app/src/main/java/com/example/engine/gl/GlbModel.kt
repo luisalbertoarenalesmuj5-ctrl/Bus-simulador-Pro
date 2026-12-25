@@ -377,8 +377,11 @@ class GlbModel(
                 val r = if (baseColor != null) linearToSrgb(baseColor.getDouble(0)) else 1f
                 val g = if (baseColor != null) linearToSrgb(baseColor.getDouble(1)) else 1f
                 val b = if (baseColor != null) linearToSrgb(baseColor.getDouble(2)) else 1f
-                val a = if (baseColor != null) baseColor.getDouble(3).toFloat() else 1f
-                val isBlend = m.optString("alphaMode") == "BLEND" || a < 0.99f
+                val rawA = if (baseColor != null) baseColor.getDouble(3).toFloat() else 1f
+                val lowerMat = name.lowercase()
+                val isGlassMat = lowerMat.contains("glass") || lowerMat.contains("window") || lowerMat.contains("windshield") || lowerMat.contains("windscreen")
+                val isBlend = m.optString("alphaMode") == "BLEND" || rawA < 0.99f || isGlassMat
+                val a = if (isGlassMat) rawA.coerceAtMost(0.32f) else rawA
                 val doubleSided = m.optBoolean("doubleSided", false)
                 val texObj = pbr?.optJSONObject("baseColorTexture")
                 val texId = if (texObj != null) {
