@@ -19,5 +19,4 @@ debug.keystore
 debug.keystore.base64
 .android-preview/
 .build-outputs/
-apk-distribution/
 app/src/main/assets/models/*.glb
