@@ -173,14 +173,50 @@ class SkinnedShaderProgram {
 }
 
 private class SkinnedPrimitive(
-    val vertexBuf: FloatBuffer, // stride 16 floats: pos3, norm3, uv2, joint4, weight4
-    val indexBuf: ShortBuffer,
+    vertexBuf: FloatBuffer, // stride 16 floats: pos3, norm3, uv2, joint4, weight4
+    indexBuf: ShortBuffer,
     val indexCount: Int,
     val baseR: Float,
     val baseG: Float,
     val baseB: Float,
     val textureId: Int
-)
+) {
+    val vboId: Int
+    val iboId: Int
+
+    init {
+        val ids = IntArray(2)
+        GLES20.glGenBuffers(2, ids, 0)
+        vboId = ids[0]
+        iboId = ids[1]
+
+        vertexBuf.position(0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+        GLES20.glBufferData(
+            GLES20.GL_ARRAY_BUFFER,
+            vertexBuf.remaining() * 4,
+            vertexBuf,
+            GLES20.GL_STATIC_DRAW
+        )
+
+        indexBuf.position(0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, iboId)
+        GLES20.glBufferData(
+            GLES20.GL_ELEMENT_ARRAY_BUFFER,
+            indexBuf.remaining() * 2,
+            indexBuf,
+            GLES20.GL_STATIC_DRAW
+        )
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    }
+
+    fun release() {
+        val ids = intArrayOf(vboId, iboId)
+        GLES20.glDeleteBuffers(2, ids, 0)
+    }
+}
 
 private class JointRestPose(
     val nodeIdx: Int,
@@ -231,6 +267,7 @@ class GlbSkinnedModel private constructor(
     }
 
     fun release() {
+        for (p in primitives) p.release()
         val valid = textureIds.filter { it != 0 }.toIntArray()
         if (valid.isNotEmpty()) GLES20.glDeleteTextures(valid.size, valid, 0)
     }
@@ -359,25 +396,23 @@ class GlbSkinnedModel private constructor(
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, p.textureId)
             }
-            p.vertexBuf.position(0)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, p.vboId)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, p.iboId)
             GLES20.glEnableVertexAttribArray(shader.aPos)
-            GLES20.glVertexAttribPointer(shader.aPos, 3, GLES20.GL_FLOAT, false, strideBytes, p.vertexBuf)
-            p.vertexBuf.position(3)
+            GLES20.glVertexAttribPointer(shader.aPos, 3, GLES20.GL_FLOAT, false, strideBytes, 0)
             GLES20.glEnableVertexAttribArray(shader.aNormal)
-            GLES20.glVertexAttribPointer(shader.aNormal, 3, GLES20.GL_FLOAT, false, strideBytes, p.vertexBuf)
-            p.vertexBuf.position(6)
+            GLES20.glVertexAttribPointer(shader.aNormal, 3, GLES20.GL_FLOAT, false, strideBytes, 3 * 4)
             GLES20.glEnableVertexAttribArray(shader.aTex)
-            GLES20.glVertexAttribPointer(shader.aTex, 2, GLES20.GL_FLOAT, false, strideBytes, p.vertexBuf)
-            p.vertexBuf.position(8)
+            GLES20.glVertexAttribPointer(shader.aTex, 2, GLES20.GL_FLOAT, false, strideBytes, 6 * 4)
             GLES20.glEnableVertexAttribArray(shader.aJoints)
-            GLES20.glVertexAttribPointer(shader.aJoints, 4, GLES20.GL_FLOAT, false, strideBytes, p.vertexBuf)
-            p.vertexBuf.position(12)
+            GLES20.glVertexAttribPointer(shader.aJoints, 4, GLES20.GL_FLOAT, false, strideBytes, 8 * 4)
             GLES20.glEnableVertexAttribArray(shader.aWeights)
-            GLES20.glVertexAttribPointer(shader.aWeights, 4, GLES20.GL_FLOAT, false, strideBytes, p.vertexBuf)
+            GLES20.glVertexAttribPointer(shader.aWeights, 4, GLES20.GL_FLOAT, false, strideBytes, 12 * 4)
 
-            p.indexBuf.position(0)
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, p.indexCount, GLES20.GL_UNSIGNED_SHORT, p.indexBuf)
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES, p.indexCount, GLES20.GL_UNSIGNED_SHORT, 0)
         }
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
         GLES20.glDisableVertexAttribArray(shader.aJoints)
         GLES20.glDisableVertexAttribArray(shader.aWeights)
     }

@@ -132,17 +132,22 @@ class WorldShaderProgram {
                 float fill = max(-ndlRaw, 0.0) * 0.14 * hemi;
                 vec3 lit = baseColor * (ambient + uLightColor * (ndl * 1.06 + fill));
 
-                // Dual-lobe Blinn-Phong clearcoat specularity (sharper when wet / Ultra Pro)
+                // Fast dual-lobe specular clearcoat (sharper when wet / Ultra Pro)
                 vec3 halfVec = normalize(l + viewDir);
                 float ndh = max(dot(n, halfVec), 0.0);
-                float tightPow = mix(22.0, 52.0, max(uUltraQuality, wet));
-                float specTight = pow(ndh, tightPow) * mix(0.18, 0.48, max(wet, uUltraQuality * 0.42));
-                float specBroad = pow(ndh, 9.0) * mix(0.08, 0.18, wet);
+                float ndh2 = ndh * ndh;
+                float ndh4 = ndh2 * ndh2;
+                float ndh8 = ndh4 * ndh4;
+                float ndh16 = ndh8 * ndh8;
+                float ndh32 = ndh16 * ndh16;
+                float specTight = mix(ndh16, ndh32, max(uUltraQuality, wet)) * mix(0.18, 0.48, max(wet, uUltraQuality * 0.42));
+                float specBroad = ndh8 * mix(0.08, 0.18, wet);
                 float upMask = mix(0.32, 1.0, clamp(n.y * 0.7 + 0.3, 0.0, 1.0));
                 lit += uLightColor * (specTight + specBroad) * upMask * (1.0 - uEmissive);
 
-                // Subtle Fresnel sky reflection rim on vehicles, roofs, and architectural edges
-                float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.4);
+                // Fast Fresnel sky reflection rim (x^3 instead of pow)
+                float fres = 1.0 - max(dot(n, viewDir), 0.0);
+                float fresnel = fres * fres * fres;
                 float rimAmt = fresnel * mix(0.10, 0.28, max(uUltraQuality * 0.65, wet));
                 lit += uFogColor * rimAmt * hemi * (1.0 - uEmissive);
 
@@ -157,11 +162,12 @@ class WorldShaderProgram {
                     finalRgb = mix(finalRgb, mapped, clamp(uUltraQuality, 0.0, 1.0));
                 }
 
-                // Height-aware aerial perspective fog
-                float dist = length(vWorldPos - uCameraPos);
+                // Fast height-aware aerial perspective fog
+                vec3 dVec = vWorldPos - uCameraPos;
+                float dist = length(dVec);
                 float fogLinear = clamp((dist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);
-                float heightAtten = exp(-max(vWorldPos.y, 0.0) * 0.0085);
-                float fogFactor = clamp(fogLinear * fogLinear * mix(0.75, 1.08, heightAtten), 0.0, 1.0);
+                float heightAtten = clamp(1.0 - max(vWorldPos.y, 0.0) * 0.0065, 0.72, 1.06);
+                float fogFactor = clamp(fogLinear * fogLinear * heightAtten, 0.0, 1.0);
                 finalRgb = mix(finalRgb, uFogColor, fogFactor);
                 gl_FragColor = vec4(finalRgb, outAlpha);
             }

@@ -124,10 +124,10 @@ enum class ControlStyle(val label: String) {
 }
 
 enum class GraphicsQuality(val label: String, val drawDistance: Float, val rainCount: Int, val treeDensity: Int) {
-    LOW("Baja", 210f, 90, 1),
-    MEDIUM("Media", 310f, 180, 2),
-    HIGH("Alta", 430f, 280, 3),
-    ULTRA("Ultra Pro", 560f, 380, 4)
+    LOW("Baja", 170f, 80, 1),
+    MEDIUM("Media", 230f, 140, 2),
+    HIGH("Alta", 295f, 220, 3),
+    ULTRA("Ultra Pro", 360f, 300, 4)
 }
 
 enum class InteriorTheme(val label: String, val dashHex: Long, val seatHex: Long, val trimHex: Long) {

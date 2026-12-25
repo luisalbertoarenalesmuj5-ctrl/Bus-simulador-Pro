@@ -37,11 +37,46 @@ data class GlbMaterialInfo(
 )
 
 class GlbPrimitive(
-    private val vertexBuffer: FloatBuffer,
-    private val indexBuffer: ShortBuffer,
+    vertexBuffer: FloatBuffer,
+    indexBuffer: ShortBuffer,
     private val indexCount: Int,
     val material: GlbMaterialInfo
 ) {
+    val vboId: Int
+    val iboId: Int
+
+    init {
+        val ids = IntArray(2)
+        GLES20.glGenBuffers(2, ids, 0)
+        vboId = ids[0]
+        iboId = ids[1]
+
+        vertexBuffer.position(0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+        GLES20.glBufferData(
+            GLES20.GL_ARRAY_BUFFER,
+            vertexBuffer.remaining() * 4,
+            vertexBuffer,
+            GLES20.GL_STATIC_DRAW
+        )
+
+        indexBuffer.position(0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, iboId)
+        GLES20.glBufferData(
+            GLES20.GL_ELEMENT_ARRAY_BUFFER,
+            indexBuffer.remaining() * 2,
+            indexBuffer,
+            GLES20.GL_STATIC_DRAW
+        )
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    }
+
+    fun release() {
+        val ids = intArrayOf(vboId, iboId)
+        GLES20.glDeleteBuffers(2, ids, 0)
+    }
     fun draw(
         shader: WorldShaderProgram,
         modelMatrix: FloatArray,
@@ -103,24 +138,25 @@ class GlbPrimitive(
         }
 
         val strideBytes = MeshData.STRIDE_FLOATS * 4
-        vertexBuffer.position(0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, iboId)
+
         GLES20.glEnableVertexAttribArray(shader.aPos)
-        GLES20.glVertexAttribPointer(shader.aPos, 3, GLES20.GL_FLOAT, false, strideBytes, vertexBuffer)
+        GLES20.glVertexAttribPointer(shader.aPos, 3, GLES20.GL_FLOAT, false, strideBytes, 0)
 
-        vertexBuffer.position(3)
         GLES20.glEnableVertexAttribArray(shader.aNormal)
-        GLES20.glVertexAttribPointer(shader.aNormal, 3, GLES20.GL_FLOAT, false, strideBytes, vertexBuffer)
+        GLES20.glVertexAttribPointer(shader.aNormal, 3, GLES20.GL_FLOAT, false, strideBytes, 3 * 4)
 
-        vertexBuffer.position(6)
         GLES20.glEnableVertexAttribArray(shader.aTex)
-        GLES20.glVertexAttribPointer(shader.aTex, 2, GLES20.GL_FLOAT, false, strideBytes, vertexBuffer)
+        GLES20.glVertexAttribPointer(shader.aTex, 2, GLES20.GL_FLOAT, false, strideBytes, 6 * 4)
 
-        vertexBuffer.position(8)
         GLES20.glEnableVertexAttribArray(shader.aColor)
-        GLES20.glVertexAttribPointer(shader.aColor, 3, GLES20.GL_FLOAT, false, strideBytes, vertexBuffer)
+        GLES20.glVertexAttribPointer(shader.aColor, 3, GLES20.GL_FLOAT, false, strideBytes, 8 * 4)
 
-        indexBuffer.position(0)
-        GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexBuffer)
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
 
         if (material.isBlend) {
             GLES20.glDepthMask(true)
@@ -147,6 +183,10 @@ class GlbModel(
     private val tempMatrix = FloatArray(16)
 
     fun release() {
+        for (n in nodes) {
+            for (p in n.opaquePrimitives) p.release()
+            for (p in n.blendPrimitives) p.release()
+        }
         val valid = textureIds.filter { it != 0 }.toIntArray()
         if (valid.isNotEmpty()) {
             GLES20.glDeleteTextures(valid.size, valid, 0)

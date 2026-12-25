@@ -104,8 +104,15 @@ class SimWorldSimulation(
     // World life
     val traffic = mutableListOf<TrafficVehicle>()
     val pedestrians = mutableListOf<PedestrianNpc>()
+    val boardingPassengers = mutableListOf<PassengerActor>()
     val animals = mutableListOf<AnimalNpc>()
     val rainDrops = mutableListOf<RainDrop>()
+    private val pedRng = Random(420)
+    private var unloadBurstTimer: Float = 0f
+    private var unloadSpawnedCount: Int = 0
+    private var unloadTargetCount: Int = 0
+    private var unloadOriginX: Float = 0f
+    private var unloadOriginZ: Float = 0f
 
     // Dynamic feedback
     var statusBanner: String = ""
@@ -195,18 +202,46 @@ class SimWorldSimulation(
                 val oz = (rng.nextFloat() - 0.5f) * 26f
                 val s = shirts[rng.nextInt(shirts.size)]
                 val isOfficer = city.hasBorderControl && i == 0 || (city.id == "escuintla" && i == 0)
+                val variant = if (isOfficer) {
+                    3
+                } else {
+                    when ((i + city.name.length) % 7) {
+                        0 -> 1 // casual_woman
+                        1 -> 2 // business_man
+                        2 -> 4 // doctor
+                        3 -> 5 // business_woman
+                        4 -> 6 // construction_worker
+                        5 -> 7 // runner_woman
+                        else -> 0 // casual_man
+                    }
+                }
+                val startX = city.x + ox + 10f
+                val startZ = city.z + oz + 10f
+                val homeX = city.x + 12f
+                val homeZ = city.z + 12f
+                val cruise = when {
+                    isOfficer -> 0f
+                    variant == 7 -> 3.85f + rng.nextFloat() * 0.65f // realistic jogger
+                    else -> 1.45f + rng.nextFloat() * 0.75f // natural walk pace
+                }
                 pedestrians += PedestrianNpc(
-                    x = city.x + ox + 10f,
-                    z = city.z + oz + 10f,
+                    x = startX,
+                    z = startZ,
                     headingRad = rng.nextFloat() * 6.28f,
-                    homeX = city.x + 12f,
-                    homeZ = city.z + 12f,
+                    homeX = homeX,
+                    homeZ = homeZ,
                     walkPhase = rng.nextFloat() * 6.28f,
                     walkAngle = rng.nextFloat() * 6.28f,
                     shirtR = if (isOfficer) 0.14f else s[0],
                     shirtG = if (isOfficer) 0.24f else s[1],
                     shirtB = if (isOfficer) 0.34f else s[2],
-                    isOfficer = isOfficer
+                    isOfficer = isOfficer,
+                    variant = variant,
+                    targetX = homeX + (rng.nextFloat() - 0.5f) * 26f,
+                    targetZ = homeZ + (rng.nextFloat() - 0.5f) * 26f,
+                    currentSpeed = cruise * 0.6f,
+                    cruiseSpeed = cruise,
+                    pauseTimer = if (isOfficer) 0f else rng.nextFloat() * 1.4f
                 )
             }
         }
@@ -276,14 +311,67 @@ class SimWorldSimulation(
     fun startMission(mission: ActiveMissionState) {
         activeMission = mission
         boardingCount = 0
+        boardingTimer = 0f
         busX = mission.originCity.x + 3f
         busZ = mission.originCity.z + 12f
         speedMs = 0f
         playerMode = PlayerMode.DRIVING
         activeBuilding = null
         doorOpen = true
+        spawnWaitingPassengers(mission.originCity.x, mission.originCity.z, mission.contract.passengers)
         audio.triggerDoorHiss()
         showBanner("Ruta iniciada: ${mission.contract.title}. Aborda pasajeros.")
+    }
+
+    private fun spawnWaitingPassengers(cx: Float, cz: Float, count: Int) {
+        boardingPassengers.clear()
+        val visualCount = count.coerceIn(3, 8)
+        for (i in 0 until visualCount) {
+            val variant = when (i % 7) {
+                0 -> 5 // business_woman
+                1 -> 2 // business_man
+                2 -> 1 // casual_woman
+                3 -> 4 // doctor
+                4 -> 6 // construction_worker
+                5 -> 0 // casual_man
+                else -> 7 // runner_woman
+            }
+            val qx = cx + 8.5f + (i % 2) * 1.15f
+            val qz = cz + 14.5f - (i / 2) * 1.55f
+            boardingPassengers += PassengerActor(
+                x = qx,
+                y = 0.02f,
+                z = qz,
+                headingRad = Math.PI.toFloat() * -0.5f,
+                walkPhase = pedRng.nextFloat() * 6.28f,
+                speed = 0f,
+                variant = variant,
+                stage = PassengerStage.WAITING_AT_STOP,
+                queueIndex = i,
+                maxWalkSpeed = 1.75f + (i % 3) * 0.2f
+            )
+        }
+    }
+
+    private fun busDoorWorldPos(outsideOffset: Float): Pair<Float, Float> {
+        // Right-side front passenger door (-X local side in glTF right-handed frame, +3.1m forward)
+        val rightX = -cos(busHeadingRad)
+        val rightZ = sin(busHeadingRad)
+        val fwdX = sin(busHeadingRad)
+        val fwdZ = cos(busHeadingRad)
+        return Pair(
+            busX + fwdX * 3.1f + rightX * outsideOffset,
+            busZ + fwdZ * 3.1f + rightZ * outsideOffset
+        )
+    }
+
+    private fun triggerDisembarkAnimation(destX: Float, destZ: Float, passengerCount: Int) {
+        boardingPassengers.clear()
+        unloadTargetCount = passengerCount.coerceIn(3, 8)
+        unloadSpawnedCount = 0
+        unloadBurstTimer = 0.01f
+        unloadOriginX = destX + 10f
+        unloadOriginZ = destZ + 8f
     }
 
     fun showBanner(msg: String) {
@@ -329,8 +417,34 @@ class SimWorldSimulation(
             if (mission != null && !mission.passengersPickedUp) {
                 val d = VecMath.dist2D(busX, busZ, mission.originCity.x, mission.originCity.z)
                 if (d < 42f) {
+                    if (boardingPassengers.isEmpty()) {
+                        spawnWaitingPassengers(mission.originCity.x, mission.originCity.z, mission.contract.passengers)
+                    }
                     boardingTimer = 0.01f
                     showBanner("Abordando pasajeros en ${mission.originCity.shortName}...")
+                }
+            } else if (boardingPassengers.isEmpty() && abs(speedMs) < 1.5f) {
+                // Free-roam realistic stop pickup: up to 3 waiting commuters walk onto the bus
+                val shelter = world.busShelters.minByOrNull { VecMath.dist2D(busX, busZ, it.x, it.z) }
+                if (shelter != null && VecMath.dist2D(busX, busZ, shelter.x, shelter.z) < 28f) {
+                    val (doorOutX, doorOutZ) = busDoorWorldPos(5.2f)
+                    for (i in 0 until 3) {
+                        val variant = (i * 2 + 1) % 7
+                        boardingPassengers += PassengerActor(
+                            x = shelter.x + (i - 1) * 1.1f + (doorOutX - shelter.x) * 0.15f,
+                            y = 0.02f,
+                            z = shelter.z + (doorOutZ - shelter.z) * 0.15f,
+                            headingRad = 0f,
+                            walkPhase = i * 1.7f,
+                            speed = 0f,
+                            variant = variant,
+                            stage = PassengerStage.WAITING_AT_STOP,
+                            queueIndex = i,
+                            maxWalkSpeed = 1.75f + i * 0.15f
+                        )
+                    }
+                    boardingTimer = 0.01f
+                    showBanner("Pasajeros subiendo en ${shelter.label}...")
                 }
             }
         }
@@ -478,13 +592,14 @@ class SimWorldSimulation(
         doorOpen = true
         audio.triggerDoorHiss()
         audio.triggerChime()
+        triggerDisembarkAnimation(m.destinationCity.x, m.destinationCity.z, m.contract.passengers)
         val dmgPenalty = (m.damageTaken * m.contract.reward * 0.25f).toInt()
         val bonusTip = if (m.damageTaken < 0.08f) 220 else 60
         val net = (m.contract.reward - dmgPenalty + bonusTip).coerceAtLeast(300)
         callbacks.onMissionCompleted(m, net, bonusTip)
         activeMission = null
         boardingCount = 0
-        showBanner("¡Ruta completada! +Q$net ganados")
+        showBanner("¡Ruta completada! +Q$net ganados • Pasajeros bajando...")
     }
 
     fun step(rawDt: Float) {
@@ -793,22 +908,169 @@ class SimWorldSimulation(
     }
 
     private fun stepMissionBoarding(dt: Float) {
-        val mission = activeMission ?: return
-        if (boardingTimer > 0f && !mission.passengersPickedUp) {
-            boardingTimer += dt
-            val target = mission.contract.passengers
-            val nextCount = ((boardingTimer / 2.2f) * target).toInt().coerceAtMost(target)
-            if (nextCount != boardingCount) {
-                boardingCount = nextCount
-                callbacks.onMissionBoarded(boardingCount)
-            }
-            if (boardingCount >= target) {
-                boardingTimer = 0f
-                activeMission = mission.copy(passengersPickedUp = true, boardedCount = target)
-                doorOpen = false
-                audio.triggerDoorHiss()
+        val mission = activeMission
+
+        // 1. Disembarking burst animation at destination
+        if (unloadBurstTimer > 0f) {
+            unloadBurstTimer += dt
+            if (unloadSpawnedCount < unloadTargetCount && unloadBurstTimer >= 0.55f) {
+                unloadBurstTimer = 0.01f
+                val (dx, dz) = busDoorWorldPos(0.95f)
+                val (outX, outZ) = busDoorWorldPos(4.0f)
+                boardingPassengers += PassengerActor(
+                    x = dx,
+                    y = 0.42f,
+                    z = dz,
+                    headingRad = VecMath.headingFromDelta(outX - dx, outZ - dz),
+                    walkPhase = 0f,
+                    speed = 1.55f,
+                    variant = (unloadSpawnedCount * 2) % 7,
+                    stage = PassengerStage.DISEMBARKING,
+                    stageTimer = 0f,
+                    exitTargetX = unloadOriginX + (unloadSpawnedCount % 3) * 2.1f,
+                    exitTargetZ = unloadOriginZ + (unloadSpawnedCount / 3) * 2.2f,
+                    maxWalkSpeed = 1.85f + (unloadSpawnedCount % 2) * 0.25f
+                )
+                unloadSpawnedCount++
                 audio.triggerChime()
-                showBanner("$target pasajeros a bordo. Sigue el GPS a ${mission.destinationCity.shortName}.")
+            } else if (unloadSpawnedCount >= unloadTargetCount) {
+                unloadBurstTimer = 0f
+            }
+        }
+
+        // 2. Step all real visible PassengerActor instances (waiting -> walk to bus door -> climb steps -> enter)
+        if (boardingPassengers.isNotEmpty()) {
+            val (doorOutX, doorOutZ) = busDoorWorldPos(2.35f)
+            val (doorInX, doorInZ) = busDoorWorldPos(0.85f)
+            val allowBoard = doorOpen && abs(speedMs) < 3.5f
+
+            val waiting = boardingPassengers.filter { it.stage == PassengerStage.WAITING_AT_STOP }
+            val activeBoarders = boardingPassengers.count { it.stage == PassengerStage.WALKING_TO_DOOR || it.stage == PassengerStage.CLIMBING_IN }
+
+            // Release next waiting passenger smoothly so they form a realistic boarding stream
+            if (allowBoard && activeBoarders < 2 && waiting.isNotEmpty()) {
+                val nextP = waiting.minByOrNull { it.queueIndex }
+                if (nextP != null) {
+                    nextP.stage = PassengerStage.WALKING_TO_DOOR
+                    nextP.stageTimer = 0f
+                }
+            }
+
+            var boardedNow = 0
+            val iter = boardingPassengers.iterator()
+            while (iter.hasNext()) {
+                val p = iter.next()
+                when (p.stage) {
+                    PassengerStage.WAITING_AT_STOP -> {
+                        // Look naturally toward the approaching bus when nearby
+                        if (VecMath.dist2D(p.x, p.z, busX, busZ) < 24f) {
+                            val face = VecMath.headingFromDelta(busX - p.x, busZ - p.z)
+                            p.headingRad = VecMath.moveAngleToward(p.headingRad, face, dt * 3.0f)
+                        }
+                        p.speed = VecMath.lerp(p.speed, 0f, dt * 8f)
+                        p.y = VecMath.lerp(p.y, 0.02f, dt * 8f)
+                    }
+                    PassengerStage.WALKING_TO_DOOR -> {
+                        if (!allowBoard) {
+                            p.stage = PassengerStage.WAITING_AT_STOP
+                            p.speed = 0f
+                        } else {
+                            val dx = doorOutX - p.x
+                            val dz = doorOutZ - p.z
+                            val dist = kotlin.math.sqrt(dx * dx + dz * dz)
+                            if (dist < 0.72f) {
+                                p.stage = PassengerStage.CLIMBING_IN
+                                p.stageTimer = 0f
+                            } else {
+                                val targetH = VecMath.headingFromDelta(dx, dz)
+                                p.headingRad = VecMath.moveAngleToward(p.headingRad, targetH, dt * 5.2f)
+                                val spd = p.maxWalkSpeed
+                                p.speed = VecMath.lerp(p.speed, spd, dt * 6f)
+                                p.x += (dx / dist) * p.speed * dt
+                                p.z += (dz / dist) * p.speed * dt
+                                p.walkPhase += dt * p.speed * 3.85f
+                            }
+                        }
+                    }
+                    PassengerStage.CLIMBING_IN -> {
+                        p.stageTimer += dt
+                        val t = (p.stageTimer / 0.75f).coerceIn(0f, 1f)
+                        p.x = VecMath.lerp(p.x, doorInX, dt * 4.5f)
+                        p.z = VecMath.lerp(p.z, doorInZ, dt * 4.5f)
+                        p.y = VecMath.lerp(0.02f, 0.62f, t)
+                        val faceIn = VecMath.headingFromDelta(doorInX - p.x, doorInZ - p.z)
+                        p.headingRad = VecMath.moveAngleToward(p.headingRad, faceIn, dt * 6f)
+                        p.speed = 1.25f
+                        p.walkPhase += dt * 4.8f
+                        if (t >= 1f) {
+                            p.stage = PassengerStage.BOARDED
+                            boardedNow++
+                            audio.triggerChime()
+                        }
+                    }
+                    PassengerStage.BOARDED -> {
+                        // Already inside bus
+                    }
+                    PassengerStage.DISEMBARKING -> {
+                        p.stageTimer += dt
+                        val t = (p.stageTimer / 0.55f).coerceIn(0f, 1f)
+                        val (outX, outZ) = busDoorWorldPos(2.7f)
+                        p.x = VecMath.lerp(p.x, outX, dt * 4.0f)
+                        p.z = VecMath.lerp(p.z, outZ, dt * 4.0f)
+                        p.y = VecMath.lerp(0.45f, 0.02f, t)
+                        p.speed = 1.45f
+                        p.walkPhase += dt * 4.6f
+                        if (t >= 1f) {
+                            p.stage = PassengerStage.WALKING_AWAY
+                            p.stageTimer = 0f
+                        }
+                    }
+                    PassengerStage.WALKING_AWAY -> {
+                        p.stageTimer += dt
+                        val dx = p.exitTargetX - p.x
+                        val dz = p.exitTargetZ - p.z
+                        val dist = kotlin.math.sqrt(dx * dx + dz * dz)
+                        if (dist < 1.2f || p.stageTimer > 9f) {
+                            iter.remove()
+                        } else {
+                            val th = VecMath.headingFromDelta(dx, dz)
+                            p.headingRad = VecMath.moveAngleToward(p.headingRad, th, dt * 4.5f)
+                            p.speed = VecMath.lerp(p.speed, p.maxWalkSpeed, dt * 5f)
+                            p.x += (dx / dist) * p.speed * dt
+                            p.z += (dz / dist) * p.speed * dt
+                            p.walkPhase += dt * p.speed * 3.85f
+                        }
+                    }
+                }
+            }
+
+            if (boardedNow > 0 && mission != null && !mission.passengersPickedUp) {
+                val visualTotal = boardingPassengers.size.coerceAtLeast(1)
+                val visualBoarded = boardingPassengers.count { it.stage == PassengerStage.BOARDED }
+                val target = mission.contract.passengers
+                val mapped = ((visualBoarded.toFloat() / visualTotal) * target).toInt().coerceAtMost(target)
+                boardingCount = mapped
+                callbacks.onMissionBoarded(boardingCount)
+                if (visualBoarded >= visualTotal) {
+                    boardingCount = target
+                    boardingTimer = 0f
+                    boardingPassengers.clear()
+                    activeMission = mission.copy(passengersPickedUp = true, boardedCount = target)
+                    doorOpen = false
+                    audio.triggerDoorHiss()
+                    audio.triggerChime()
+                    showBanner("$target pasajeros a bordo. Sigue el GPS a ${mission.destinationCity.shortName}.")
+                }
+            } else if (mission == null && boardingTimer > 0f) {
+                // Free-roam pickup finished
+                val remaining = boardingPassengers.count { it.stage != PassengerStage.BOARDED }
+                if (remaining == 0) {
+                    boardingPassengers.clear()
+                    boardingTimer = 0f
+                    doorOpen = false
+                    audio.triggerDoorHiss()
+                    showBanner("Pasajeros a bordo. Buen viaje.")
+                }
             }
         }
     }
@@ -837,17 +1099,51 @@ class SimWorldSimulation(
 
     private fun stepPedestrians(dt: Float) {
         for (p in pedestrians) {
-            p.walkPhase += dt * (if (p.isOfficer) 1.2f else 4.2f)
-            if (p.isOfficer) continue
-            p.walkAngle += dt * 0.25f
-            val r = 10f
-            val tx = p.homeX + cos(p.walkAngle) * r
-            val tz = p.homeZ + sin(p.walkAngle) * r
-            val dx = tx - p.x
-            val dz = tz - p.z
-            p.headingRad = VecMath.headingFromDelta(dx, dz)
-            p.x += dx * dt * 0.35f
-            p.z += dz * dt * 0.35f
+            if (p.isOfficer) {
+                // Subtle natural idle stance for border/checkpoint officers
+                p.walkPhase += dt * 1.1f
+                p.currentSpeed = 0f
+                continue
+            }
+
+            // Yield naturally if the player's bus is right next to the pedestrian
+            val busDist = VecMath.dist2D(p.x, p.z, busX, busZ)
+            if (busDist < 6.0f && abs(speedMs) > 0.6f) {
+                p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 7f)
+                val faceBus = VecMath.headingFromDelta(busX - p.x, busZ - p.z)
+                p.headingRad = VecMath.moveAngleToward(p.headingRad, faceBus, dt * 3.8f)
+                continue
+            }
+
+            // Realistic idle pause between walks
+            if (p.pauseTimer > 0f) {
+                p.pauseTimer -= dt
+                p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 6f)
+                p.walkPhase += dt * 1.0f
+                if (p.pauseTimer <= 0f) {
+                    p.targetX = p.homeX + (pedRng.nextFloat() - 0.5f) * 30f
+                    p.targetZ = p.homeZ + (pedRng.nextFloat() - 0.5f) * 30f
+                }
+                continue
+            }
+
+            val dx = p.targetX - p.x
+            val dz = p.targetZ - p.z
+            val dist = kotlin.math.sqrt(dx * dx + dz * dz)
+            if (dist < 1.2f) {
+                p.pauseTimer = if (p.variant == 7) 0.4f else 1.5f + pedRng.nextFloat() * 3.0f
+                continue
+            }
+
+            val desiredHeading = VecMath.headingFromDelta(dx, dz)
+            p.headingRad = VecMath.moveAngleToward(p.headingRad, desiredHeading, dt * 4.2f)
+            val targetSpd = p.cruiseSpeed * if (dist < 3.0f) 0.65f else 1.0f
+            p.currentSpeed = VecMath.lerp(p.currentSpeed, targetSpd, dt * 4.0f)
+            p.x += sin(p.headingRad) * p.currentSpeed * dt
+            p.z += cos(p.headingRad) * p.currentSpeed * dt
+            // Footstep-coupled gait phase so feet never slide across the pavement
+            val phaseRate = if (p.variant == 7) 2.75f else 3.85f
+            p.walkPhase += dt * p.currentSpeed * phaseRate
         }
     }
 

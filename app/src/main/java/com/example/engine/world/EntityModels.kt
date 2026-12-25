@@ -24,6 +24,31 @@ class TrafficVehicle(
     val b: Float
 )
 
+enum class PassengerStage {
+    WAITING_AT_STOP,
+    WALKING_TO_DOOR,
+    CLIMBING_IN,
+    BOARDED,
+    DISEMBARKING,
+    WALKING_AWAY
+}
+
+class PassengerActor(
+    var x: Float,
+    var y: Float = 0.02f,
+    var z: Float,
+    var headingRad: Float,
+    var walkPhase: Float,
+    var speed: Float = 0f,
+    val variant: Int,
+    var stage: PassengerStage,
+    var stageTimer: Float = 0f,
+    var queueIndex: Int = 0,
+    var exitTargetX: Float = 0f,
+    var exitTargetZ: Float = 0f,
+    val maxWalkSpeed: Float = 1.9f
+)
+
 class PedestrianNpc(
     var x: Float,
     var z: Float,
@@ -36,7 +61,13 @@ class PedestrianNpc(
     val shirtG: Float,
     val shirtB: Float,
     val isOfficer: Boolean = false,
-    var isBoardingTarget: Boolean = false
+    var isBoardingTarget: Boolean = false,
+    var variant: Int = 0,
+    var targetX: Float = homeX,
+    var targetZ: Float = homeZ,
+    var currentSpeed: Float = 0f,
+    var cruiseSpeed: Float = 1.75f,
+    var pauseTimer: Float = 0f
 )
 
 class AnimalNpc(

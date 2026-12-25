@@ -200,7 +200,18 @@ class SimRenderer(
     private val fogColor = FloatArray(3)
     private val lightDir = FloatArray(3)
     private val camPos = FloatArray(3)
+    private var camFwdX: Float = 0f
+    private var camFwdZ: Float = -1f
     private var lastTimeNs = 0L
+
+    private fun isVisible(x: Float, z: Float, maxDist: Float, pad: Float = 14f): Boolean {
+        val dx = x - camPos[0]
+        val dz = z - camPos[2]
+        val dSq = dx * dx + dz * dz
+        if (dSq > maxDist * maxDist) return false
+        if (dSq < pad * pad) return true
+        return (dx * camFwdX + dz * camFwdZ) > -pad
+    }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
@@ -783,6 +794,11 @@ class SimRenderer(
             }
         }
         camPos[0] = eyeX; camPos[1] = eyeY; camPos[2] = eyeZ
+        val fdx = lookX - eyeX
+        val fdz = lookZ - eyeZ
+        val fLen = kotlin.math.sqrt(fdx * fdx + fdz * fdz).coerceAtLeast(0.001f)
+        camFwdX = fdx / fLen
+        camFwdZ = fdz / fLen
         Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, lookX, lookY, lookZ, 0f, 1f, 0f)
     }
 
@@ -861,9 +877,9 @@ class SimRenderer(
     private fun drawBusShelters(isDark: Boolean) {
         val model = busShelterModel ?: return
         val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else if (sim.weather == WeatherType.RAIN || sim.weather == WeatherType.FOG) 0.55f else 0.15f
-        val maxDist = sim.settings.graphicsQuality.drawDistance
+        val maxDist = minOf(sim.settings.graphicsQuality.drawDistance, 260f)
         for (s in sim.world.busShelters) {
-            if (VecMath.dist2D(s.x, s.z, camPos[0], camPos[2]) > maxDist) continue
+            if (!isVisible(s.x, s.z, maxDist, 14f)) continue
             drawShadowBlob(s.x, s.z, 5.2f, 3.2f, s.rotYDeg)
             model.draw(
                 shader = worldShader,
@@ -884,7 +900,9 @@ class SimRenderer(
         val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else if (sim.weather == WeatherType.RAIN || sim.weather == WeatherType.FOG) 0.5f else 0.08f
         val blinkOn = ((System.nanoTime() / 420_000_000L) % 2L) == 0L
         val maxDist = sim.settings.graphicsQuality.drawDistance
-        val treeDist = maxDist * 0.72f
+        val treeDist = minOf(maxDist * 0.56f, 180f)
+        val propDist = minOf(maxDist * 0.44f, 125f)
+        val lampDist = minOf(maxDist * 0.58f, 185f)
 
         // Real 3D landmark buildings (replacing primitive box footprints)
         cornerCafeModel?.let { m ->
@@ -1090,10 +1108,10 @@ class SimRenderer(
             }
         }
 
-        // Real 3D Street Lights
+        // Real 3D Street Lights (LOD + frustum culled)
         streetLightModel?.let { m ->
             for (l in sim.world.lamps) {
-                if (VecMath.dist2D(l.x, l.z, camPos[0], camPos[2]) > maxDist) continue
+                if (!isVisible(l.x, l.z, lampDist, 10f)) continue
                 m.draw(worldShader, l.x, 0.02f, l.z, l.rotYDeg, 0.9f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, lightsOn = isDark)
             }
         }
@@ -1110,7 +1128,7 @@ class SimRenderer(
                 floatArrayOf(176f, 282f, -26f)
             )
             for (p in poles) {
-                if (VecMath.dist2D(p[0], p[1], camPos[0], camPos[2]) < maxDist) {
+                if (isVisible(p[0], p[1], lampDist, 10f)) {
                     m.draw(worldShader, p[0], 0.02f, p[1], p[2], 0.95f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
@@ -1118,7 +1136,7 @@ class SimRenderer(
 
         // Real 3D Stop & Speed Limit signs
         for (s in sim.world.signs) {
-            if (VecMath.dist2D(s.x, s.z, camPos[0], camPos[2]) > maxDist) continue
+            if (!isVisible(s.x, s.z, propDist, 8f)) continue
             val m = when (s.kind.name) {
                 "STOP" -> stopSignModel
                 "SPEED_LIMIT" -> speedLimitSignModel
@@ -1127,9 +1145,9 @@ class SimRenderer(
             m.draw(worldShader, s.x, 0.02f, s.z, s.rotYDeg, 1.15f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
         }
 
-        // Real 3D Trees (Pine, Oak, Fan Palm) with smart distance culling
+        // Real 3D Trees (Pine, Oak, Fan Palm) with smart LOD + frustum culling
         for (t in sim.world.trees) {
-            if (VecMath.dist2D(t.x, t.z, camPos[0], camPos[2]) > treeDist) continue
+            if (!isVisible(t.x, t.z, treeDist, 14f)) continue
             val model = when (t.type) {
                 TreeType.PINE -> pineTreeModel
                 TreeType.BROADLEAF -> oakTreeModel
@@ -1391,7 +1409,8 @@ class SimRenderer(
             }
             return
         }
-        if (distToDepot > 175f) return
+        if (distToDepot > 148f) return
+        if (!isVisible(130f, -42f, 155f, 48f)) return
 
         val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else 0.16f
         val activeId = sim.activeBusSpec?.id ?: "urbano_gt42"
@@ -1758,8 +1777,9 @@ class SimRenderer(
         val sirenFlash = ((System.nanoTime() / 160_000_000L) % 2L) == 0L
         val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else 0.12f
         val wheelSpinDeg = frameTimeSec * 360f
+        val trafficDist = minOf(sim.settings.graphicsQuality.drawDistance, 240f)
         for ((idx, v) in sim.traffic.withIndex()) {
-            if (VecMath.dist2D(v.x, v.z, camPos[0], camPos[2]) > sim.settings.graphicsQuality.drawDistance) continue
+            if (!isVisible(v.x, v.z, trafficDist, 14f)) continue
             val yDeg = v.headingRad * VecMath.RAD_TO_DEG
             val spin = (wheelSpinDeg * (v.speed / 9f)) % 360f
 
@@ -1821,60 +1841,74 @@ class SimRenderer(
 
     private fun drawPedestriansAndAnimals() {
         val nightFactor = if (sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f) 0.9f else 0.1f
-        for ((idx, p) in sim.pedestrians.withIndex()) {
-            if (VecMath.dist2D(p.x, p.z, camPos[0], camPos[2]) > 160f) continue
-            val variant = if (p.isOfficer) {
-                3
-            } else {
-                when (idx % 7) {
-                    0 -> 1 // casual_woman
-                    1 -> 2 // business_man
-                    2 -> 4 // doctor
-                    3 -> 5 // business_woman
-                    4 -> 6 // construction_worker
-                    5 -> 7 // runner_woman
-                    else -> 0 // casual_man
-                }
-            }
-            val speed = when {
-                p.isOfficer -> 0f
-                variant == 7 -> 5.6f // triggers embedded Run clip
-                else -> 2.6f
-            }
+        var drawnHumans = 0
+        val maxHumans = when (sim.settings.graphicsQuality) {
+            com.example.data.model.GraphicsQuality.ULTRA -> 18
+            com.example.data.model.GraphicsQuality.HIGH -> 14
+            com.example.data.model.GraphicsQuality.MEDIUM -> 10
+            com.example.data.model.GraphicsQuality.LOW -> 7
+        }
+
+        // 1. PRIORITY: Real visible boarding & disembarking passengers walking onto/off the bus!
+        for (bp in sim.boardingPassengers) {
+            if (bp.stage == com.example.engine.world.PassengerStage.BOARDED) continue
+            if (!isVisible(bp.x, bp.z, 130f, 10f)) continue
+            drawHumanCharacter(
+                x = bp.x, z = bp.z, headingRad = bp.headingRad,
+                walkPhase = bp.walkPhase, moveSpeed = bp.speed,
+                shirtR = 0.85f, shirtG = 0.85f, shirtB = 0.85f,
+                hasCap = false,
+                variant = bp.variant,
+                worldY = bp.y
+            )
+            drawnHumans++
+        }
+
+        // 2. Realistic sidewalk pedestrians (point-to-point walk, pauses, exact gait phase)
+        for (p in sim.pedestrians) {
+            if (drawnHumans >= maxHumans) break
+            if (!isVisible(p.x, p.z, 115f, 10f)) continue
             drawHumanCharacter(
                 x = p.x, z = p.z, headingRad = p.headingRad,
-                walkPhase = p.walkPhase, moveSpeed = speed,
+                walkPhase = p.walkPhase, moveSpeed = p.currentSpeed,
                 shirtR = p.shirtR, shirtG = p.shirtG, shirtB = p.shirtB,
                 hasCap = p.isOfficer,
-                variant = variant
+                variant = p.variant
             )
+            drawnHumans++
         }
-        // Extra professional crew & commuters around Base Central de Buses
-        val crew = arrayOf(
-            floatArrayOf(112f, -44f, 0.3f, 6f),   // construction_worker inspecting bays
-            floatArrayOf(148f, -44f, -0.4f, 6f),  // construction_worker near bay 5
-            floatArrayOf(130f, -18f, 3.14f, 5f),  // business_woman coordinator
-            floatArrayOf(102f, -14f, 1.2f, 4f),   // doctor near entrance
-            floatArrayOf(162f, -20f, -1.6f, 2f),  // business_man supervisor
-            floatArrayOf(14f, -14f, 2.4f, 5f),    // business_woman Guatemala City stop
-            floatArrayOf(-12f, -10f, 0.8f, 4f),   // doctor Guatemala City plaza
-            floatArrayOf(2f, -18f, -0.5f, 7f)     // runner_woman jogging near plaza
-        )
-        for (c in crew) {
-            if (VecMath.dist2D(c[0], c[1], camPos[0], camPos[2]) > 140f) continue
-            val v = c[3].toInt()
-            val jog = if (v == 7) 5.5f else 0f
-            val phase = if (v == 7) frameTimeSec * 7.5f else 0f
-            drawHumanCharacter(
-                x = c[0], z = c[1], headingRad = c[2],
-                walkPhase = phase, moveSpeed = jog,
-                shirtR = 0.8f, shirtG = 0.8f, shirtB = 0.8f,
-                hasCap = false,
-                variant = v
+
+        // 3. Extra professional crew & commuters around Base Central de Buses & GT Plaza
+        if (drawnHumans < maxHumans) {
+            val crew = arrayOf(
+                floatArrayOf(112f, -44f, 0.3f, 6f),   // construction_worker inspecting bays
+                floatArrayOf(148f, -44f, -0.4f, 6f),  // construction_worker near bay 5
+                floatArrayOf(130f, -18f, 3.14f, 5f),  // business_woman coordinator
+                floatArrayOf(102f, -14f, 1.2f, 4f),   // doctor near entrance
+                floatArrayOf(162f, -20f, -1.6f, 2f),  // business_man supervisor
+                floatArrayOf(14f, -14f, 2.4f, 5f),    // business_woman Guatemala City stop
+                floatArrayOf(-12f, -10f, 0.8f, 4f),   // doctor Guatemala City plaza
+                floatArrayOf(2f, -18f, -0.5f, 7f)     // runner_woman jogging near plaza
             )
+            for (c in crew) {
+                if (drawnHumans >= maxHumans) break
+                if (!isVisible(c[0], c[1], 95f, 8f)) continue
+                val v = c[3].toInt()
+                val jog = if (v == 7) 4.2f else 0f
+                val phase = if (v == 7) frameTimeSec * 11.5f else 0f
+                drawHumanCharacter(
+                    x = c[0], z = c[1], headingRad = c[2],
+                    walkPhase = phase, moveSpeed = jog,
+                    shirtR = 0.8f, shirtG = 0.8f, shirtB = 0.8f,
+                    hasCap = false,
+                    variant = v
+                )
+                drawnHumans++
+            }
         }
+
         for ((idx, a) in sim.animals.withIndex()) {
-            if (VecMath.dist2D(a.x, a.z, camPos[0], camPos[2]) > 120f) continue
+            if (!isVisible(a.x, a.z, 110f, 10f)) continue
             val yDeg = a.headingRad * VecMath.RAD_TO_DEG
             val animalModel = if (a.isCow) cowModel else if (idx % 2 == 0 && sheepModel != null) sheepModel else horseModel
             if (animalModel != null) {
@@ -1909,10 +1943,13 @@ class SimRenderer(
         walkPhase: Float, moveSpeed: Float,
         shirtR: Float, shirtG: Float, shirtB: Float,
         hasCap: Boolean,
-        variant: Int = 0 // 0=casual_man, 1=casual_woman, 2=business_man, 3=soldier, 4=doctor, 5=business_woman, 6=construction_worker, 7=runner_woman
+        variant: Int = 0, // 0=casual_man, 1=casual_woman, 2=business_man, 3=soldier, 4=doctor, 5=business_woman, 6=construction_worker, 7=runner_woman
+        worldY: Float = 0.02f
     ) {
         val yDeg = headingRad * VecMath.RAD_TO_DEG
-        drawShadowBlob(x, z, 0.9f, 0.9f, yDeg)
+        if (worldY < 0.25f) {
+            drawShadowBlob(x, z, 0.9f, 0.9f, yDeg)
+        }
 
         val skinned = when (variant) {
             1 -> casualWomanModel
@@ -1926,15 +1963,20 @@ class SimRenderer(
         }
         if (skinned != null) {
             val clip = when {
-                moveSpeed > 5.0f -> "Run"
-                moveSpeed > 0.35f -> "Walk"
+                moveSpeed > 3.2f -> "Run"
+                moveSpeed > 0.28f -> "Walk"
                 else -> "Idle"
             }
-            val animT = if (clip == "Idle") frameTimeSec + (x * 0.13f + z * 0.19f) else (walkPhase / 6.28318f) * if (clip == "Run") 0.7f else 1.1f
+            val animT = if (clip == "Idle") {
+                frameTimeSec + (x * 0.13f + z * 0.19f)
+            } else {
+                // Exact cycle timing synchronized with footstep phase so feet never skate
+                (walkPhase / 6.28318f) * if (clip == "Run") 0.68f else 0.98f
+            }
             skinned.draw(
                 shader = skinnedShader,
                 worldX = x,
-                worldY = 0.02f,
+                worldY = worldY,
                 worldZ = z,
                 rotYDeg = yDeg,
                 scale = 1.0f,
