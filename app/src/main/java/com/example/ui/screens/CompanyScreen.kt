@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +82,13 @@ fun CompanyScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(VolcanicBg)
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color(0xFF0A1622),
+                    0.5f to VolcanicBg,
+                    1.0f to Color(0xFF060B11)
+                )
+            )
             .safeDrawingPadding()
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -192,7 +199,7 @@ fun CompanyScreen(
                                 Button(
                                     onClick = { onCollectDriverIncome(d) },
                                     colors = ButtonDefaults.buttonColors(containerColor = RouteEmerald, contentColor = Color(0xFF041A0C)),
-                                    modifier = Modifier.height(36.dp)
+                                    modifier = Modifier.height(48.dp)
                                 ) {
                                     Icon(Icons.Default.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Text("COBRAR", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -221,7 +228,7 @@ fun CompanyScreen(
                             Button(
                                 onClick = { onHireDriver(name, skill) },
                                 colors = ButtonDefaults.buttonColors(containerColor = HighwayAmber, contentColor = Color(0xFF1F1100)),
-                                modifier = Modifier.height(36.dp)
+                                modifier = Modifier.height(48.dp)
                             ) {
                                 Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))

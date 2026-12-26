@@ -76,6 +76,10 @@ class SimWorldSimulation(
     var wiperPhase: Float = 0f
     private var blinkTimer = 0f
     var signalBlinkOn = false
+    private var signalTurnAccum = 0f
+    private var prevBusHeadingRad = Math.PI.toFloat()
+    var cameraShake: Float = 0f
+    var cobbleVib: Float = 0f
 
     // Synchronized traffic lights clock
     var trafficLightClock: Float = 0f
@@ -722,12 +726,17 @@ class SimWorldSimulation(
             if (lightningTimer <= 0f) {
                 lightningFlash = 1.0f
                 lightningTimer = 7f + Random.nextFloat() * 9f
+                cameraShake = (cameraShake + 0.38f).coerceAtMost(1.0f)
                 if (isPlaying) audio.triggerThunder()
             }
         }
         if (lightningFlash > 0f) {
             lightningFlash = (lightningFlash - dt * 2.4f).coerceAtLeast(0f)
         }
+        if (cameraShake > 0f) {
+            cameraShake = (cameraShake - dt * 2.8f).coerceAtLeast(0f)
+        }
+        cobbleVib = VecMath.lerp(cobbleVib, 0f, dt * 8f)
 
         val rainActive = weather == WeatherType.RAIN || weather == WeatherType.STORM
         audio.rainIntensity = when (weather) {
@@ -757,6 +766,9 @@ class SimWorldSimulation(
             audio.engineOn = false
             audio.hornOn = false
             audio.sirenOn = false
+            audio.reverseBeepOn = false
+            audio.speedRatio = 0f
+            audio.cobbleActive = false
             return
         }
 
@@ -769,12 +781,18 @@ class SimWorldSimulation(
             audio.engineOn = false
             audio.hornOn = false
             audio.sirenOn = false
+            audio.reverseBeepOn = false
+            audio.speedRatio = 0f
+            audio.cobbleActive = false
             return
         }
 
         audio.masterVolume = settings.masterVolume
         audio.hornOn = controls.hornPressed && playerMode == PlayerMode.DRIVING
         audio.engineOn = playerMode == PlayerMode.DRIVING && fuelRatio > 0.005f
+        audio.reverseBeepOn = playerMode == PlayerMode.DRIVING && gear == Gear.R && speedMs < -0.15f
+        audio.speedRatio = if (playerMode == PlayerMode.DRIVING) (abs(speedMs) / 28f).coerceIn(0f, 1f) else 0f
+        audio.cobbleActive = playerMode == PlayerMode.DRIVING && cobbleVib > 0.02f
         audio.sirenOn = activeAccidents.any {
             it.police.state != EmergencyState.RETURNING || it.ambulance.state != EmergencyState.RETURNING
         }
@@ -854,6 +872,7 @@ class SimWorldSimulation(
         bodyRollDeg = VecMath.lerp(bodyRollDeg, steerCurve * turnStrength * 3.4f, dt * 6f)
 
         // Smooth comfortable turning physics (easy at low speed, rock-steady on highways!)
+        prevBusHeadingRad = busHeadingRad
         if (abs(speedMs) > 0.12f) {
             val speedFactor = VecMath.clamp(abs(speedMs) / 5.5f, 0.30f, 1.0f)
             val highSpeedStability = VecMath.clamp(1.10f - abs(speedMs) / 42f, 0.52f, 1.0f)
@@ -861,6 +880,27 @@ class SimWorldSimulation(
             busHeadingRad = VecMath.wrapAngle(
                 busHeadingRad - steerCurve * (spec.turnRate * 1.18f) * speedFactor * highSpeedStability * dir * dt
             )
+        }
+
+        // Real-coach automatic turn-signal cancellation after completing a turn
+        val headingDelta = VecMath.wrapAngle(busHeadingRad - prevBusHeadingRad)
+        if ((leftSignal || rightSignal) && !hazardsOn && abs(speedMs) > 1.5f) {
+            if ((leftSignal && headingDelta > 0f) || (rightSignal && headingDelta < 0f)) {
+                signalTurnAccum += abs(headingDelta)
+            }
+            if (signalTurnAccum > 0.56f && abs(steerVisual) < 0.22f) {
+                leftSignal = false
+                rightSignal = false
+                signalTurnAccum = 0f
+                audio.triggerSignalClick()
+            }
+        } else {
+            signalTurnAccum = 0f
+        }
+
+        // Subtle tactile vibration when rolling fast across Antigua's historic cobblestone streets
+        if (abs(speedMs) > 2.5f && busX in -232f..-138f && busZ in -88f..18f) {
+            cobbleVib = VecMath.clamp((abs(speedMs) / 14f) * 0.22f, 0f, 0.22f)
         }
 
         val dx = sin(busHeadingRad) * speedMs * dt
@@ -945,6 +985,7 @@ class SimWorldSimulation(
 
     private fun registerImpact(amount: Float) {
         impactCooldown = 0.85f
+        cameraShake = (cameraShake + (0.45f + amount * 2.5f)).coerceAtMost(1.0f)
         damageRatio = (damageRatio + amount).coerceAtMost(1f)
         activeMission = activeMission?.let { it.copy(damageTaken = (it.damageTaken + amount).coerceAtMost(1f)) }
         audio.triggerImpact()

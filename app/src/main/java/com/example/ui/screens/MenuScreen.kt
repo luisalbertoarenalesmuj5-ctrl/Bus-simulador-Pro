@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,11 +40,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -69,15 +79,50 @@ fun MenuScreen(
         painterResource(R.drawable.img_menu_hero_1798143878513)
     } else null
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Golden hour Guatemala volcano highway hero art
+    val motion = rememberInfiniteTransition(label = "menu_motion")
+    val heroScale by motion.animateFloat(
+        initialValue = 1.03f,
+        targetValue = 1.11f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hero_scale"
+    )
+    val heroPanX by motion.animateFloat(
+        initialValue = -14f,
+        targetValue = 14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hero_pan_x"
+    )
+    val playPulse by motion.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "play_pulse"
+    )
+
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF060B12))) {
+        // Golden hour Guatemala volcano highway hero art with gentle Ken Burns drift
         AsyncImage(
             model = R.drawable.img_menu_hero_1798143878513,
             contentDescription = "Autobús en carretera de Guatemala frente al Lago de Atitlán",
             placeholder = previewPainter,
             error = previewPainter,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = heroScale
+                    scaleY = heroScale
+                    translationX = heroPanX
+                }
         )
 
         // Cinematic dark gradient veil so left-side title & menu shine crisply
@@ -86,9 +131,21 @@ fun MenuScreen(
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0.0f to Color(0xF0080F16),
+                        0.0f to Color(0xF2070E15),
                         0.48f to Color(0xB809121C),
-                        1.0f to Color(0x4509121C)
+                        1.0f to Color(0x4009121C)
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color(0x55060B11),
+                        0.22f to Color.Transparent,
+                        0.78f to Color.Transparent,
+                        1.0f to Color(0x88060B11)
                     )
                 )
         )
@@ -163,7 +220,7 @@ fun MenuScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Conduce por 6 ciudades y fronteras de Guatemala, baja del autobús como conductor 3D, explora edificios y gestiona tu flota.",
+                        text = "Recorre 9 ciudades y fronteras de Guatemala con Antigua colonial, Tikal, Atitlán, Xela y emergencias reales, baja como conductor 3D y gestiona tu flota.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         modifier = Modifier.fillMaxWidth(0.92f)
@@ -175,25 +232,37 @@ fun MenuScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Button(
-                        onClick = { onNavigate(GameScreen.PLAYING) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RouteEmerald,
-                            contentColor = Color(0xFF041A0C)
-                        ),
-                        modifier = Modifier
-                            .height(54.dp)
-                            .width(178.dp)
-                            .testTag("menu_play_button")
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(26.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "JUGAR",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                    Box(contentAlignment = Alignment.Center) {
+                        // Subtle animated emerald halo behind primary play button
+                        Box(
+                            modifier = Modifier
+                                .height(60.dp)
+                                .width(190.dp)
+                                .clip(RoundedCornerShape(17.dp))
+                                .background(RouteEmerald.copy(alpha = 0.22f * playPulse))
                         )
+                        Button(
+                            onClick = { onNavigate(GameScreen.PLAYING) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = RouteEmerald,
+                                contentColor = Color(0xFF041A0C)
+                            ),
+                            modifier = Modifier
+                                .height(54.dp)
+                                .width(182.dp)
+                                .shadow(12.dp, RoundedCornerShape(14.dp), ambientColor = RouteEmerald, spotColor = RouteEmerald)
+                                .border(1.5.dp, Color.White.copy(alpha = 0.45f + 0.40f * playPulse), RoundedCornerShape(14.dp))
+                                .testTag("menu_play_button")
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(26.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "JUGAR",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     Column(
@@ -249,7 +318,7 @@ fun MenuScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MenuTile(
                         title = "MAPA MUNDIAL",
-                        subtitle = "7 continentes",
+                        subtitle = "102 modelos 3D",
                         icon = Icons.Default.Map,
                         accent = RouteEmerald,
                         tag = "menu_map_button",
@@ -291,21 +360,38 @@ private fun MenuTile(
         modifier = modifier
             .height(92.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(CockpitPanel)
-            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(CockpitPanel, Color(0xE8101C2A))
+                )
+            )
+            .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(12.dp)
             .testTag(tag),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = accent,
-            modifier = Modifier.size(26.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = accent,
+                modifier = Modifier.size(26.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .width(22.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(accent.copy(alpha = 0.78f))
+            )
+        }
         Column {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Bold)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
         }
     }
@@ -323,17 +409,21 @@ private fun MenuTileWide(
             .fillMaxWidth()
             .height(58.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(CockpitPanel)
-            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(CockpitPanel, Color(0xE8101C2A))
+                )
+            )
+            .border(1.dp, GlassBorder.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp)
             .testTag("menu_settings_button"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = title, tint = TextSecondary, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = title, tint = QuetzalCyan, modifier = Modifier.size(22.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.SemiBold)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
         }
     }

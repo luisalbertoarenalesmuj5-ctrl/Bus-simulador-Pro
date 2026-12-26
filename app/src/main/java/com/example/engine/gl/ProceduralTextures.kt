@@ -115,12 +115,16 @@ class TextureAtlas {
         c.drawRect(16f, 0f, 28f, size.toFloat(), p)
         c.drawRect(size - 28f, 0f, size - 16f, size.toFloat(), p)
         // Amber center dashed highway stripe
-        p.color = Color.rgb(248, 184, 42)
-        c.drawRect(size / 2f - 7f, 28f, size / 2f + 7f, 226f, p)
-        c.drawRect(size / 2f - 7f, 290f, size / 2f + 7f, 488f, p)
+        p.color = Color.rgb(248, 188, 40)
+        c.drawRect(size / 2f - 7f, 24f, size / 2f + 7f, 226f, p)
+        c.drawRect(size / 2f - 7f, 286f, size / 2f + 7f, 488f, p)
+        // Reflective amber highway cat's-eye studs between dashes
+        p.color = Color.rgb(255, 228, 128)
+        c.drawRoundRect(size / 2f - 5f, 250f, size / 2f + 5f, 262f, 3f, 3f, p)
+        c.drawRoundRect(size / 2f - 5f, 500f, size / 2f + 5f, 510f, 3f, 3f, p)
         // Subtle paint wear specks
-        p.color = Color.argb(55, 44, 47, 53)
-        for (i in 0 until 240) {
+        p.color = Color.argb(58, 44, 47, 53)
+        for (i in 0 until 260) {
             val x = rng.nextFloat() * size
             val y = rng.nextFloat() * size
             c.drawRect(x, y, x + 3f, y + 3f, p)
@@ -142,21 +146,26 @@ class TextureAtlas {
         for (r in 0 until rows) {
             val offset = if (r % 2 == 0) 0f else cw * 0.5f
             for (col in -1..cols) {
-                val base = rng.nextInt(98, 152)
-                val warm = rng.nextInt(-6, 12)
+                val base = rng.nextInt(92, 158)
+                val warm = rng.nextInt(-8, 18)
+                val blueShift = rng.nextInt(-14, 4)
                 val x = col * cw + offset + 2.5f
                 val y = r * rh + 2.5f
                 val rRect = x + cw - 5f
                 val bRect = y + rh - 5f
-                // Dark recessed bevel shadow
-                p.color = Color.rgb((base * 0.62f).toInt(), (base * 0.58f).toInt(), (base * 0.54f).toInt())
-                c.drawRoundRect(x, y + 1.5f, rRect, bRect + 1.5f, 5f, 5f, p)
-                // Main volcanic stone crown
-                p.color = Color.rgb((base + warm).coerceIn(0, 255), base.coerceIn(0, 255), (base - 10).coerceIn(0, 255))
-                c.drawRoundRect(x, y, rRect, bRect, 5f, 5f, p)
-                // Subtle specular highlight on stone top edge
-                p.color = Color.argb(48, 255, 246, 230)
-                c.drawRoundRect(x + 2f, y + 1.5f, rRect - 2f, y + rh * 0.36f, 4f, 4f, p)
+                // Deep dark volcanic mortar bevel shadow
+                p.color = Color.rgb((base * 0.52f).toInt(), (base * 0.49f).toInt(), (base * 0.46f).toInt())
+                c.drawRoundRect(x, y + 2.0f, rRect, bRect + 2.0f, 6f, 6f, p)
+                // Main Antigua volcanic basalt stone crown
+                p.color = Color.rgb(
+                    (base + warm).coerceIn(0, 255),
+                    base.coerceIn(0, 255),
+                    (base + blueShift).coerceIn(0, 255)
+                )
+                c.drawRoundRect(x, y, rRect, bRect, 6f, 6f, p)
+                // Crisp sunlit stone top bevel highlight
+                p.color = Color.argb(62, 255, 248, 232)
+                c.drawRoundRect(x + 2.5f, y + 1.5f, rRect - 2.5f, y + rh * 0.34f, 4f, 4f, p)
             }
         }
         return bmp
@@ -176,13 +185,21 @@ class TextureAtlas {
             val rad = rng.nextInt(26, 72).toFloat()
             c.drawCircle(rng.nextFloat() * size, rng.nextFloat() * size, rad, p)
         }
-        // Fine grass blade clusters
-        for (i in 0 until 11000) {
-            val g = rng.nextInt(90, 148)
-            p.color = Color.rgb(rng.nextInt(52, 92), g, rng.nextInt(38, 68))
+        // Fine grass blade clusters & subtle highland wildflower specks
+        for (i in 0 until 13000) {
+            val g = rng.nextInt(88, 156)
+            p.color = Color.rgb(rng.nextInt(48, 92), g, rng.nextInt(34, 68))
             val x = rng.nextInt(size).toFloat()
             val y = rng.nextInt(size).toFloat()
             c.drawRect(x, y, x + 3f, y + 6f, p)
+        }
+        for (i in 0 until 95) {
+            p.color = when (i % 3) {
+                0 -> Color.argb(120, 246, 212, 92)
+                1 -> Color.argb(110, 250, 248, 238)
+                else -> Color.argb(105, 224, 108, 148)
+            }
+            c.drawCircle(rng.nextFloat() * size, rng.nextFloat() * size, rng.nextFloat() * 2.2f + 1.0f, p)
         }
         return bmp
     }
@@ -191,22 +208,22 @@ class TextureAtlas {
         val size = 512
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(18, 92, 134))
+        c.drawColor(Color.rgb(14, 86, 132))
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val rng = Random(12)
-        // Deep volcanic lake tonal swells
-        for (i in 0 until 120) {
+        // Deep volcanic lake tonal swells (Lago de Atitlán sapphire-teal)
+        for (i in 0 until 140) {
             val x = rng.nextInt(size).toFloat()
             val y = rng.nextInt(size).toFloat()
-            p.color = Color.argb(rng.nextInt(28, 64), 12, 62, 102)
-            c.drawOval(x, y, x + rng.nextInt(40, 110), y + rng.nextInt(14, 34), p)
+            p.color = Color.argb(rng.nextInt(32, 70), 8, 56, 98)
+            c.drawOval(x, y, x + rng.nextInt(44, 118), y + rng.nextInt(14, 34), p)
         }
-        // Sunlit ripple crests & subtle caustic glints
-        for (i in 0 until 260) {
+        // Sunlit ripple crests & crisp caustic glints
+        for (i in 0 until 320) {
             val x = rng.nextInt(size).toFloat()
             val y = rng.nextInt(size).toFloat()
-            p.color = Color.argb(rng.nextInt(22, 68), 140, 224, 248)
-            c.drawOval(x, y, x + rng.nextInt(22, 76), y + rng.nextInt(4, 11), p)
+            p.color = Color.argb(rng.nextInt(26, 82), 148, 230, 252)
+            c.drawOval(x, y, x + rng.nextInt(20, 72), y + rng.nextInt(3, 10), p)
         }
         return bmp
     }
@@ -286,13 +303,23 @@ class TextureAtlas {
             p.color = Color.rgb(228, 216, 194)
             c.drawRect(wx + 53f, 188f, wx + 59f, 330f, p)
             c.drawRect(wx, 256f, wx + 112f, 262f, p)
-            // Wrought-iron security grille bars
-            p.color = Color.rgb(30, 32, 36)
+            // Wrought-iron security grille bars with decorative Antigua horizontal crossbar & scrollwork rings
+            p.color = Color.rgb(26, 28, 32)
             for (b in 0..3) {
                 val bx = wx + 14f + b * 28f
                 c.drawRect(bx, 188f, bx + 4f, 330f, p)
             }
+            c.drawRect(wx - 4f, 228f, wx + 116f, 234f, p)
+            c.drawRect(wx - 4f, 286f, wx + 116f, 292f, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 3f
+            c.drawCircle(wx + 28f, 259f, 9f, p)
+            c.drawCircle(wx + 84f, 259f, 9f, p)
+            p.style = Paint.Style.FILL
         }
+        // Crisp top cornice shadow lip for authentic lime-wash depth
+        p.color = Color.argb(55, 42, 32, 24)
+        c.drawRect(0f, 0f, size.toFloat(), 18f, p)
         return bmp
     }
 

@@ -145,10 +145,10 @@ fun GarageScreen(
                     }
                 }
                 Text(selected.description, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatChip("Vel. máx", "${selected.maxSpeedKmh} km/h")
-                    StatChip("Asientos", "${selected.seats}")
-                    StatChip("Tanque", "${selected.fuelTankL.toInt()} L")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    StatBar("Velocidad", "${selected.maxSpeedKmh} km/h", (selected.maxSpeedKmh / 140f).coerceIn(0.15f, 1f), QuetzalCyan, Modifier.weight(1f))
+                    StatBar("Asientos", "${selected.seats}", (selected.seats / 72f).coerceIn(0.15f, 1f), RouteEmerald, Modifier.weight(1f))
+                    StatBar("Tanque", "${selected.fuelTankL.toInt()} L", (selected.fuelTankL / 420f).coerceIn(0.15f, 1f), HighwayAmber, Modifier.weight(1f))
                 }
             }
         }
@@ -186,10 +186,10 @@ fun GarageScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSel) QuetzalCyan.copy(alpha = 0.18f) else CockpitCard)
-                                    .border(1.dp, if (isSel) QuetzalCyan else Color.Transparent, RoundedCornerShape(12.dp))
+                                    .background(if (isSel) QuetzalCyan.copy(alpha = 0.20f) else CockpitCard)
+                                    .border(1.2.dp, if (isSel) QuetzalCyan else if (activeHere) RouteEmerald.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(12.dp))
                                     .clickable { onSelectBus(bus.id) }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp)
+                                    .padding(horizontal = 10.dp, vertical = 10.dp)
                                     .testTag("garage_bus_${bus.id}"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -198,15 +198,26 @@ fun GarageScreen(
                                     Text(bus.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                     Text("${bus.category} • ${bus.seats} asientos • ${bus.maxSpeedKmh} km/h", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                 }
-                                Text(
-                                    text = when {
-                                        activeHere -> "ACTIVO"
-                                        isOwned -> "EN GARAJE"
-                                        else -> "Q${bus.price}"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (activeHere) RouteEmerald else if (isOwned) QuetzalCyan else HighwayAmber
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = when {
+                                        activeHere -> RouteEmerald.copy(alpha = 0.2f)
+                                        isOwned -> QuetzalCyan.copy(alpha = 0.16f)
+                                        else -> HighwayAmber.copy(alpha = 0.18f)
+                                    }
+                                ) {
+                                    Text(
+                                        text = when {
+                                            activeHere -> "ACTIVO"
+                                            isOwned -> "EN GARAJE"
+                                            else -> "Q${bus.price}"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (activeHere) RouteEmerald else if (isOwned) QuetzalCyan else HighwayAmber,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -237,7 +248,7 @@ fun GarageScreen(
                             Text("Compra este autobús para personalizar su pintura e interior.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                         }
                     } else {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("COLOR PRINCIPAL", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             ColorSwatchRow(
                                 selectedHex = owned.primaryColorHex,
@@ -252,17 +263,24 @@ fun GarageScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 InteriorTheme.entries.forEach { t ->
                                     val sel = owned.interiorTheme == t.name
-                                    Text(
-                                        text = t.label.split(" ").first(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (sel) Color(0xFF061519) else TextPrimary,
+                                    Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
                                             .background(if (sel) QuetzalCyan else CockpitCard)
-                                            .clickable { onCustomize(owned.busId, owned.primaryColorHex, owned.accentColorHex, t) }
-                                            .padding(vertical = 8.dp, horizontal = 4.dp)
-                                    )
+                                            .border(1.dp, if (sel) Color.White.copy(alpha = 0.6f) else GlassBorder, RoundedCornerShape(10.dp))
+                                            .clickable { onCustomize(owned.busId, owned.primaryColorHex, owned.accentColorHex, t) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = t.label.split(" ").first(),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (sel) Color(0xFF061519) else TextPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -301,9 +319,10 @@ fun GarageScreen(
 private fun GarageTab(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     Row(
         modifier = modifier
-            .height(42.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(if (selected) QuetzalCyan else CockpitCard)
+            .border(1.dp, if (selected) QuetzalCyan else GlassBorder, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -311,26 +330,27 @@ private fun GarageTab(label: String, icon: androidx.compose.ui.graphics.vector.I
     ) {
         Icon(icon, contentDescription = label, tint = if (selected) Color(0xFF061519) else TextSecondary, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) Color(0xFF061519) else TextPrimary)
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) Color(0xFF061519) else TextPrimary)
     }
 }
 
 @Composable
 private fun ColorSwatchRow(selectedHex: String, onPick: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
         PAINT_SWATCHES.take(8).forEach { hex ->
             val col = Color(android.graphics.Color.parseColor(hex))
             val sel = hex.equals(selectedHex, ignoreCase = true)
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .minimumInteractiveComponentSize()
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(col)
                     .border(if (sel) 2.5.dp else 1.dp, if (sel) Color.White else GlassBorder, CircleShape)
                     .clickable { onPick(hex) },
                 contentAlignment = Alignment.Center
             ) {
-                if (sel) Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                if (sel) Icon(Icons.Default.Check, contentDescription = "Seleccionado", tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -342,34 +362,63 @@ private fun UpgradeCard(title: String, desc: String, level: Int, icon: androidx.
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(CockpitCard)
+            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(icon, contentDescription = null, tint = HighwayAmber, modifier = Modifier.size(18.dp))
                 Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
             }
-            Text("Nvl $level / 3", style = MaterialTheme.typography.labelMedium, color = QuetzalCyan)
+            Text("Nvl $level / 3", style = MaterialTheme.typography.labelMedium, color = QuetzalCyan, fontWeight = FontWeight.Bold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            for (step in 1..3) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (step <= level) QuetzalCyan else Color(0x33FFFFFF))
+                )
+            }
         }
         Text(desc, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         Button(
             onClick = onUpgrade,
             enabled = level < 3,
             colors = ButtonDefaults.buttonColors(containerColor = HighwayAmber, contentColor = Color(0xFF1F1100)),
-            modifier = Modifier.fillMaxWidth().height(42.dp)
+            modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
-            Text(if (level >= 3) "NIVEL MÁXIMO" else "MEJORAR • Q$cost", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(if (level >= 3) "NIVEL MÁXIMO" else "MEJORAR • Q$cost", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-private fun StatChip(label: String, value: String) {
-    Column {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-        Text(value, style = MaterialTheme.typography.labelLarge, color = QuetzalCyan)
+private fun StatBar(label: String, value: String, ratio: Float, accent: Color, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text(value, style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0x28FFFFFF))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(ratio)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(accent)
+            )
+        }
     }
 }

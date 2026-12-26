@@ -106,6 +106,12 @@ class WorldShaderProgram {
                 return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
             }
 
+            float puddleNoise(vec2 p) {
+                float a = sin(p.x * 0.19 + sin(p.y * 0.13) * 1.4);
+                float b = cos(p.y * 0.17 - cos(p.x * 0.11) * 1.2);
+                return clamp((a + b) * 0.35 + 0.42, 0.0, 1.0);
+            }
+
             void main() {
                 vec4 texSample = (uUseTex > 0.5) ? texture2D(uTex, vTex) : vec4(1.0);
                 vec3 baseColor = vColor * uColorTint * texSample.rgb;
@@ -116,23 +122,26 @@ class WorldShaderProgram {
                 vec3 l = normalize(uLightDir);
                 vec3 viewDir = normalize(uCameraPos - vWorldPos);
 
-                // Wet surfaces darken slightly (rain albedo absorption)
-                float wet = clamp(uWetness * max(n.y, 0.15), 0.0, 1.0);
-                baseColor *= mix(1.0, 0.72, wet * 0.65);
+                // Wet surfaces darken slightly & form mirror-like rain puddles on flat horizontal ground/roads
+                float flatUp = smoothstep(0.75, 0.96, n.y);
+                float pMask = (uWetness > 0.05) ? smoothstep(0.46, 0.72, puddleNoise(vWorldPos.xz)) * flatUp * uWetness : 0.0;
+                float wet = clamp(uWetness * max(n.y, 0.18), 0.0, 1.0);
+                baseColor *= mix(1.0, 0.66, wet * 0.70 + pMask * 0.20);
 
-                // Rich hemisphere sky/ground bounce lighting
+                // Warm-ground / cool-sky hemisphere ambient bounce for richer colonial stucco depth
                 float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-                vec3 groundBounce = uAmbientColor * vec3(0.56, 0.52, 0.46);
-                vec3 skyBounce = uAmbientColor * vec3(0.96, 1.04, 1.16);
+                vec3 groundBounce = uAmbientColor * vec3(0.62, 0.53, 0.44);
+                vec3 skyBounce = uAmbientColor * vec3(0.94, 1.05, 1.22);
                 vec3 ambient = mix(groundBounce, skyBounce, hemi);
 
-                // Softened wrapped sun diffuse + gentle opposite fill
+                // Wrapped sunlight diffuse + soft opposite skylight fill + subtle warm shadow lift
                 float ndlRaw = dot(n, l);
                 float ndl = max(ndlRaw, 0.0);
-                float fill = max(-ndlRaw, 0.0) * 0.14 * hemi;
-                vec3 lit = baseColor * (ambient + uLightColor * (ndl * 1.06 + fill));
+                float wrap = clamp((ndlRaw + 0.22) / 1.22, 0.0, 1.0) * 0.12;
+                float fill = max(-ndlRaw, 0.0) * 0.16 * hemi;
+                vec3 lit = baseColor * (ambient + uLightColor * (ndl * 1.10 + wrap + fill));
 
-                // Fast dual-lobe specular clearcoat (sharper when wet / Ultra Pro)
+                // Dual-lobe automotive clearcoat specular (sharper & brighter on wet roads and Ultra Pro)
                 vec3 halfVec = normalize(l + viewDir);
                 float ndh = max(dot(n, halfVec), 0.0);
                 float ndh2 = ndh * ndh;
@@ -140,33 +149,37 @@ class WorldShaderProgram {
                 float ndh8 = ndh4 * ndh4;
                 float ndh16 = ndh8 * ndh8;
                 float ndh32 = ndh16 * ndh16;
-                float specTight = mix(ndh16, ndh32, max(uUltraQuality, wet)) * mix(0.18, 0.48, max(wet, uUltraQuality * 0.42));
-                float specBroad = ndh8 * mix(0.08, 0.18, wet);
-                float upMask = mix(0.32, 1.0, clamp(n.y * 0.7 + 0.3, 0.0, 1.0));
+                float gloss = max(wet, max(uUltraQuality * 0.52, pMask));
+                float specTight = mix(ndh16, ndh32, gloss) * mix(0.20, 0.62, max(wet, pMask));
+                float specBroad = ndh8 * mix(0.09, 0.22, wet);
+                float upMask = mix(0.36, 1.0, clamp(n.y * 0.72 + 0.28, 0.0, 1.0));
                 lit += uLightColor * (specTight + specBroad) * upMask * (1.0 - uEmissive);
 
-                // Fast Fresnel sky reflection rim (x^3 instead of pow)
+                // Fresnel sky reflection rim + rain puddle mirror tint
                 float fres = 1.0 - max(dot(n, viewDir), 0.0);
                 float fresnel = fres * fres * fres;
-                float rimAmt = fresnel * mix(0.10, 0.28, max(uUltraQuality * 0.65, wet));
+                float rimAmt = fresnel * mix(0.11, 0.34, max(uUltraQuality * 0.68, wet));
                 lit += uFogColor * rimAmt * hemi * (1.0 - uEmissive);
-
-                // Apply subtle emissive boost for headlights, windows, lamps, neon signs
-                vec3 finalRgb = mix(lit, baseColor * 1.24, uEmissive);
-
-                // Ultra Pro ACES Filmic tone mapping + micro-contrast grade
-                if (uUltraQuality > 0.2) {
-                    vec3 mapped = acesToneMap(finalRgb * mix(1.0, 1.08, uUltraQuality));
-                    float lum = dot(mapped, vec3(0.299, 0.587, 0.114));
-                    mapped = clamp(mix(vec3(lum), mapped, 1.08), 0.0, 1.0);
-                    finalRgb = mix(finalRgb, mapped, clamp(uUltraQuality, 0.0, 1.0));
+                if (pMask > 0.01) {
+                    vec3 reflSky = mix(uFogColor * 0.85, uLightColor * 0.75 + uFogColor * 0.55, fresnel);
+                    lit = mix(lit, reflSky, pMask * (0.28 + fresnel * 0.42) * (1.0 - uEmissive));
                 }
 
-                // Fast height-aware aerial perspective fog
+                // Crisp emissive boost for headlights, lanterns, illuminated clocks & traffic lights
+                vec3 finalRgb = mix(lit, baseColor * 1.30, uEmissive);
+
+                // Smooth ACES Filmic tone mapping + vibrant cinema color contrast (subtle even on balanced!)
+                float gradeAmt = clamp(max(uUltraQuality, 0.38), 0.0, 1.0);
+                vec3 mapped = acesToneMap(finalRgb * mix(1.02, 1.12, uUltraQuality));
+                float lum = dot(mapped, vec3(0.299, 0.587, 0.114));
+                mapped = clamp(mix(vec3(lum), mapped, mix(1.04, 1.11, uUltraQuality)), 0.0, 1.0);
+                finalRgb = mix(finalRgb, mapped, gradeAmt);
+
+                // Height-aware aerial perspective fog for true volcanic depth
                 vec3 dVec = vWorldPos - uCameraPos;
                 float dist = length(dVec);
                 float fogLinear = clamp((dist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);
-                float heightAtten = clamp(1.0 - max(vWorldPos.y, 0.0) * 0.0065, 0.72, 1.06);
+                float heightAtten = clamp(1.0 - max(vWorldPos.y, 0.0) * 0.0072, 0.68, 1.05);
                 float fogFactor = clamp(fogLinear * fogLinear * heightAtten, 0.0, 1.0);
                 finalRgb = mix(finalRgb, uFogColor, fogFactor);
                 gl_FragColor = vec4(finalRgb, outAlpha);
@@ -255,10 +268,10 @@ class SkyShaderProgram {
             float fbm(vec2 p) {
                 float v = 0.0;
                 float a = 0.5;
-                for (int i = 0; i < 3; i++) {
+                for (int i = 0; i < 4; i++) {
                     v += a * vnoise(p);
-                    p *= 2.05;
-                    a *= 0.5;
+                    p = p * 2.08 + vec2(1.7, 9.2);
+                    a *= 0.48;
                 }
                 return v;
             }
@@ -266,43 +279,51 @@ class SkyShaderProgram {
             void main() {
                 float h = clamp((vUv.y - 0.30) / 0.70, 0.0, 1.0);
                 // Smooth Rayleigh-style zenith gradient
-                vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.62));
+                vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.58));
 
-                // Horizon atmospheric scattering glow band
-                float horizonGlow = exp(-abs(vUv.y - 0.34) * 9.5) * 0.24;
-                sky += mix(uSunColor, uHorizonColor, 0.45) * horizonGlow * (1.0 - uNightFactor * 0.55);
+                // Horizon atmospheric scattering glow band (golden hour richness)
+                float horizonGlow = exp(-abs(vUv.y - 0.33) * 8.2) * 0.30;
+                sky += mix(uSunColor, uHorizonColor, 0.38) * horizonGlow * (1.0 - uNightFactor * 0.52);
 
                 // Sun / Moon disc & Mie scattering halo
                 vec2 sunUv = vec2(uSunAzimuth, clamp(uSunHeight, 0.34, 0.88));
                 vec2 diff = (vUv - sunUv) * vec2(1.65, 1.0);
                 float d = length(diff);
-                float halo = exp(-d * 6.5) * 0.42 * (1.0 - uCloudDensity * 0.45);
-                float disc = smoothstep(0.048, 0.018, d) * (1.0 - uCloudDensity * 0.65);
-                vec3 discCol = mix(uSunColor * 1.45, vec3(0.84, 0.90, 1.0), uNightFactor * 0.85);
+                float halo = exp(-d * 5.8) * 0.48 * (1.0 - uCloudDensity * 0.42);
+                float disc = smoothstep(0.050, 0.017, d) * (1.0 - uCloudDensity * 0.62);
+                vec3 discCol = mix(uSunColor * 1.55, vec3(0.86, 0.92, 1.0), uNightFactor * 0.85);
                 sky += uSunColor * halo + discCol * disc;
 
-                // Twinkling high-altitude stars at night
-                if (uNightFactor > 0.15 && vUv.y > 0.38) {
-                    vec2 starCell = floor(vUv * vec2(210.0, 115.0));
+                // Subtle diagonal Milky Way nebula band + twinkling stars at night
+                if (uNightFactor > 0.12 && vUv.y > 0.36) {
+                    float band = exp(-pow((vUv.y - 0.66 - (vUv.x - 0.5) * 0.35) * 4.5, 2.0));
+                    float mwNoise = fbm(vUv * vec2(6.5, 4.5) + vec2(2.3, 1.1));
+                    sky += vec3(0.10, 0.14, 0.28) * band * mwNoise * uNightFactor * (1.0 - uCloudDensity * 0.78);
+                    vec2 starCell = floor(vUv * vec2(230.0, 128.0));
                     float sr = hash(starCell);
-                    if (sr > 0.992) {
-                        float tw = 0.55 + 0.45 * sin(uTime * 2.5 + sr * 120.0);
-                        sky += vec3(0.88, 0.93, 1.0) * tw * uNightFactor * smoothstep(0.38, 0.72, vUv.y) * (1.0 - uCloudDensity * 0.85);
+                    if (sr > 0.991) {
+                        float tw = 0.52 + 0.48 * sin(uTime * 2.6 + sr * 140.0);
+                        vec3 starCol = mix(vec3(0.86, 0.92, 1.0), vec3(1.0, 0.92, 0.80), fract(sr * 37.0));
+                        sky += starCol * tw * uNightFactor * smoothstep(0.36, 0.70, vUv.y) * (1.0 - uCloudDensity * 0.88);
                     }
                 }
 
-                // Soft drifting volumetric-style cloud layer
-                if (vUv.y > 0.34) {
-                    float elev = max(vUv.y - 0.28, 0.08);
-                    vec2 cp = vec2((vUv.x - 0.5) / elev * 0.85 + uTime * 0.012, 0.72 / elev);
-                    float n = fbm(cp * 2.4);
-                    float thresh = mix(0.56, 0.36, uCloudDensity);
-                    float cloudMask = smoothstep(thresh, thresh + 0.26, n);
-                    cloudMask *= smoothstep(0.34, 0.50, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
-                    float cloudSun = clamp(0.45 + 0.55 * exp(-d * 3.2), 0.0, 1.0);
-                    vec3 cloudBase = mix(vec3(0.95, 0.96, 1.0), vec3(0.24, 0.28, 0.36), uCloudDensity * 0.75 + uNightFactor * 0.82);
-                    vec3 cloudLit = mix(cloudBase, uSunColor * 1.15, cloudSun * (1.0 - uNightFactor * 0.7) * 0.52);
-                    sky = mix(sky, cloudLit, cloudMask * mix(0.52, 0.84, uCloudDensity));
+                // Multi-layered volumetric-style clouds with warm silver-lining backlighting
+                if (vUv.y > 0.33) {
+                    float elev = max(vUv.y - 0.27, 0.08);
+                    vec2 cp = vec2((vUv.x - 0.5) / elev * 0.82 + uTime * 0.011, 0.74 / elev);
+                    float n = fbm(cp * 2.35);
+                    float nDetail = fbm(cp * 4.6 - vec2(uTime * 0.018, 0.0));
+                    float combined = mix(n, nDetail, 0.28);
+                    float thresh = mix(0.54, 0.34, uCloudDensity);
+                    float cloudMask = smoothstep(thresh, thresh + 0.26, combined);
+                    cloudMask *= smoothstep(0.33, 0.49, vUv.y) * smoothstep(1.0, 0.87, vUv.y);
+                    float cloudSun = clamp(0.42 + 0.58 * exp(-d * 2.9), 0.0, 1.0);
+                    float silverLining = smoothstep(0.28, 0.0, abs(combined - thresh - 0.07)) * exp(-d * 2.4) * (1.0 - uNightFactor * 0.78);
+                    vec3 cloudBase = mix(vec3(0.95, 0.97, 1.0), vec3(0.20, 0.24, 0.33), uCloudDensity * 0.72 + uNightFactor * 0.84);
+                    vec3 cloudLit = mix(cloudBase, uSunColor * 1.18, cloudSun * (1.0 - uNightFactor * 0.72) * 0.54);
+                    cloudLit += uSunColor * silverLining * 0.52;
+                    sky = mix(sky, cloudLit, cloudMask * mix(0.56, 0.88, uCloudDensity));
                 }
 
                 gl_FragColor = vec4(clamp(sky, 0.0, 1.0), 1.0);

@@ -56,6 +56,7 @@ object GuatemalaArchitectureBuilder {
         }
         buildTipicoMarketStalls(world, propsMb, bulbsMb)
         buildLakesideColorWalls(world, colMb, propsMb, bulbsMb)
+        buildCulturalPlazasAndFlags(world, propsMb, bulbsMb)
     }
 
     /**
@@ -542,14 +543,15 @@ object GuatemalaArchitectureBuilder {
                     propsMb.addBox(x + px, 1.35f, z + pz, 0.14f, 2.7f, 0.14f, WOOD_CEDAR[0], WOOD_CEDAR[1], WOOD_CEDAR[2])
                 }
             }
-            // Striped típico cloth awning canopy
-            propsMb.addBox(x, 2.78f, z - 0.55f, 3.6f, 0.14f, 1.25f, aw[0], aw[1], aw[2])
-            propsMb.addBox(x, 2.78f, z + 0.55f, 3.6f, 0.14f, 1.25f, aw2[0], aw2[1], aw2[2])
-            // Display table & woven textile stacks
+            // 3-stripe authentic tejido típico cloth awning canopy
+            propsMb.addBox(x, 2.78f, z - 0.78f, 3.65f, 0.14f, 0.80f, aw[0], aw[1], aw[2])
+            propsMb.addBox(x, 2.79f, z, 3.65f, 0.14f, 0.78f, ANTIGUA_WHITE_TRIM[0], ANTIGUA_WHITE_TRIM[1], ANTIGUA_WHITE_TRIM[2])
+            propsMb.addBox(x, 2.78f, z + 0.78f, 3.65f, 0.14f, 0.80f, aw2[0], aw2[1], aw2[2])
+            // Display table, woven textile stacks & terracotta ceramic vase
             propsMb.addBox(x, 0.85f, z, 3.1f, 0.22f, 1.4f, WOOD_CEDAR[0], WOOD_CEDAR[1], WOOD_CEDAR[2])
             propsMb.addBox(x - 0.8f, 1.10f, z, 0.72f, 0.28f, 0.78f, aw[0], aw[1], aw[2])
             propsMb.addBox(x + 0.2f, 1.10f, z, 0.68f, 0.24f, 0.72f, ANTIGUA_ORANGE_ACCENT[0], ANTIGUA_ORANGE_ACCENT[1], ANTIGUA_ORANGE_ACCENT[2])
-            propsMb.addBox(x + 1.0f, 1.10f, z, 0.65f, 0.26f, 0.70f, aw2[0], aw2[1], aw2[2])
+            propsMb.addCylinderY(x + 1.05f, 0.96f, z, 0.22f, 0.42f, 8, ANTIGUA_TERRACOTTA[0], ANTIGUA_TERRACOTTA[1], ANTIGUA_TERRACOTTA[2])
             // Warm market hanging bulb
             bulbsMb.addBox(x, 2.52f, z, 0.16f, 0.20f, 0.16f, 1.0f, 0.90f, 0.58f)
         }
@@ -581,6 +583,82 @@ object GuatemalaArchitectureBuilder {
             if (world.roadClearance(x, z) >= 9.0f) {
                 addColonialHouseUnit(colMb, propsMb, bulbsMb, x, z, 11.5f, 7.6f, 10.5f, dir, lakeColors[i % lakeColors.size], hasBalcony = i % 2 == 0)
             }
+        }
+    }
+
+    /**
+     * Iconic off-road Guatemalan plaza accents: colonial stone fountains (Fuente de las Sirenas style),
+     * celeste-blanco-celeste national flagpoles, bronze pedestal lamps, and Tikal Maya fire braziers.
+     */
+    private fun buildCulturalPlazasAndFlags(
+        world: GuatemalaWorld,
+        propsMb: MeshBuilder,
+        bulbsMb: MeshBuilder
+    ) {
+        val guateBlue = floatArrayOf(0.18f, 0.58f, 0.88f)
+        val waterGlow = floatArrayOf(0.14f, 0.68f, 0.80f)
+
+        // Colonial tiered stone fountains strictly off roads
+        val fountains = listOf(
+            Pair(-168f, -94f), // Antigua La Merced atrium side
+            Pair(-208f, 336f)  // Xela Parque Centroamérica terrace
+        )
+        for ((fx, fz) in fountains) {
+            if (world.roadClearance(fx, fz) < 5.0f) continue
+            propsMb.addCylinderY(fx, 0.0f, fz, 2.65f, 0.42f, 8, STONE_PLINTH[0], STONE_PLINTH[1], STONE_PLINTH[2])
+            propsMb.addCylinderY(fx, 0.42f, fz, 2.35f, 0.62f, 8, ANTIGUA_CREAM[0], ANTIGUA_CREAM[1], ANTIGUA_CREAM[2])
+            bulbsMb.addCylinderY(fx, 0.94f, fz, 2.02f, 0.14f, 8, waterGlow[0], waterGlow[1], waterGlow[2])
+            propsMb.addCylinderY(fx, 0.98f, fz, 0.44f, 1.65f, 8, STONE_PLINTH[0], STONE_PLINTH[1], STONE_PLINTH[2])
+            propsMb.addCylinderY(fx, 2.45f, fz, 1.05f, 0.28f, 8, ANTIGUA_WHITE_TRIM[0], ANTIGUA_WHITE_TRIM[1], ANTIGUA_WHITE_TRIM[2])
+            bulbsMb.addCylinderY(fx, 2.72f, fz, 0.72f, 0.10f, 8, 0.68f, 0.92f, 1.0f)
+            propsMb.addCone(fx, 2.80f, fz, 0.34f, 0.68f, 8, GOLD_BRONZE[0], GOLD_BRONZE[1], GOLD_BRONZE[2])
+        }
+
+        // Ceremonial Guatemalan national flagpoles (celeste – blanco – celeste + gold crest)
+        val flagSpots = listOf(
+            Pair(-192f, -94f), // Antigua
+            Pair(-232f, 336f), // Quetzaltenango
+            Pair(-24f, -104f), // Tikal Plaza
+            Pair(26f, -10f)    // Ciudad de Guatemala civic edge
+        )
+        for ((px, pz) in flagSpots) {
+            if (world.roadClearance(px, pz) < 4.5f) continue
+            propsMb.addCylinderY(px, 0.0f, pz, 0.58f, 0.45f, 8, STONE_PLINTH[0], STONE_PLINTH[1], STONE_PLINTH[2])
+            propsMb.addCylinderY(px, 0.45f, pz, 0.11f, 9.6f, 8, ANTIGUA_WHITE_TRIM[0], ANTIGUA_WHITE_TRIM[1], ANTIGUA_WHITE_TRIM[2])
+            propsMb.addCylinderY(px, 10.05f, pz, 0.22f, 0.22f, 8, GOLD_BRONZE[0], GOLD_BRONZE[1], GOLD_BRONZE[2])
+            // Vertical triband Guatemala flag facing East
+            propsMb.addBox(px + 0.55f, 9.10f, pz, 0.96f, 1.65f, 0.07f, guateBlue[0], guateBlue[1], guateBlue[2])
+            propsMb.addBox(px + 1.50f, 9.10f, pz, 0.96f, 1.65f, 0.07f, ANTIGUA_WHITE_TRIM[0], ANTIGUA_WHITE_TRIM[1], ANTIGUA_WHITE_TRIM[2])
+            propsMb.addBox(px + 1.50f, 9.10f, pz, 0.34f, 0.36f, 0.11f, GOLD_BRONZE[0], GOLD_BRONZE[1], GOLD_BRONZE[2])
+            propsMb.addBox(px + 2.45f, 9.10f, pz, 0.96f, 1.65f, 0.07f, guateBlue[0], guateBlue[1], guateBlue[2])
+        }
+
+        // Ceremonial Maya fire braziers flanking Templo I grand staircase in Tikal
+        val braziers = listOf(
+            Pair(-47.5f, -105.0f),
+            Pair(-36.5f, -105.0f),
+            Pair(-47.5f, -99.0f),
+            Pair(-36.5f, -99.0f)
+        )
+        for ((bx, bz) in braziers) {
+            if (world.roadClearance(bx, bz) < 4.0f) continue
+            propsMb.addBox(bx, 0.90f, bz, 0.92f, 1.80f, 0.92f, LIMESTONE_SHADE[0], LIMESTONE_SHADE[1], LIMESTONE_SHADE[2])
+            propsMb.addBox(bx, 1.92f, bz, 1.18f, 0.28f, 1.18f, LIMESTONE_MAYA[0], LIMESTONE_MAYA[1], LIMESTONE_MAYA[2])
+            bulbsMb.addCone(bx, 2.06f, bz, 0.42f, 0.85f, 6, 1.0f, 0.62f, 0.18f)
+        }
+
+        // Classic bronze colonial pedestal lamps beside Antigua La Merced atrium
+        val lanterns = listOf(
+            Pair(-172f, -98.5f),
+            Pair(-188f, -98.5f)
+        )
+        for ((lx, lz) in lanterns) {
+            if (world.roadClearance(lx, lz) < 4.0f) continue
+            propsMb.addCylinderY(lx, 0.0f, lz, 0.24f, 0.65f, 8, IRON_BLACK[0], IRON_BLACK[1], IRON_BLACK[2])
+            propsMb.addCylinderY(lx, 0.65f, lz, 0.09f, 3.35f, 8, IRON_BLACK[0], IRON_BLACK[1], IRON_BLACK[2])
+            propsMb.addBox(lx, 4.18f, lz, 0.44f, 0.56f, 0.44f, IRON_BLACK[0], IRON_BLACK[1], IRON_BLACK[2])
+            bulbsMb.addBox(lx, 4.18f, lz, 0.28f, 0.36f, 0.28f, 1.0f, 0.88f, 0.50f)
+            propsMb.addCone(lx, 4.46f, lz, 0.36f, 0.32f, 4, IRON_BLACK[0], IRON_BLACK[1], IRON_BLACK[2])
         }
     }
 

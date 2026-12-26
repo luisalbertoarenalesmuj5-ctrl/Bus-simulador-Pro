@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,11 +61,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ActiveMissionState
@@ -107,6 +114,23 @@ fun GameHudOverlay(
 ) {
     var showEnvPanel by remember { mutableStateOf(false) }
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Subtle alternating red/blue top screen wash during active emergency response
+        if (hud.emergencyActive) {
+            val washColor = if (hud.signalBlinkOn) SignalCrimson else Color(0xFF1D4ED8)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to washColor.copy(alpha = 0.28f),
+                            1.0f to Color.Transparent
+                        )
+                    )
+            )
+        }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -155,6 +179,20 @@ fun GameHudOverlay(
                         accent = HighwayAmber
                     )
                 }
+                if (hud.playerMode != PlayerMode.IN_INTERIOR && hud.nearestCityName.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CockpitPanel)
+                            .border(1.dp, QuetzalCyan.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.DirectionsBus, contentDescription = null, tint = QuetzalCyan, modifier = Modifier.size(12.dp))
+                        Text(hud.nearestCityName, style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 if (activeMission != null) {
                     Row(
                         modifier = Modifier
@@ -165,6 +203,12 @@ fun GameHudOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (hud.signalBlinkOn) RouteEmerald else RouteEmerald.copy(alpha = 0.4f))
+                        )
                         Icon(Icons.Default.People, contentDescription = null, tint = RouteEmerald, modifier = Modifier.size(14.dp))
                         Text(
                             text = if (activeMission.passengersPickedUp) {
@@ -187,9 +231,13 @@ fun GameHudOverlay(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(CockpitPanel)
-                        .border(1.dp, GlassBorder, RoundedCornerShape(50))
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xE8131E2B), Color(0xF00B121B))
+                            )
+                        )
+                        .border(1.2.dp, QuetzalCyan.copy(alpha = 0.48f), RoundedCornerShape(50))
+                        .padding(horizontal = 13.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -338,34 +386,46 @@ fun GameHudOverlay(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     WeatherType.entries.forEach { w ->
                         val sel = hud.weather == w
-                        Text(
-                            text = w.label.take(4),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (sel) Color(0xFF061519) else TextPrimary,
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (sel) QuetzalCyan else Color(0xFF1E2D3D))
-                                .clickable { vm.setWeather(w) }
-                                .padding(vertical = 6.dp)
-                                .then(Modifier.padding(horizontal = 4.dp))
-                        )
+                                .clickable { vm.setWeather(w) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = w.label.take(4),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (sel) Color(0xFF061519) else TextPrimary,
+                                textAlign = TextAlign.Center,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
                     }
                 }
                 Text("HORA DEL DÍA", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("06h" to 6.5f, "12h" to 12f, "17h" to 17.5f, "22h" to 22f).forEach { (lbl, h) ->
-                        Text(
-                            text = lbl,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary,
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(Color(0xFF1E2D3D))
-                                .clickable { vm.setTimeOfDay(h) }
-                                .padding(vertical = 6.dp, horizontal = 4.dp)
-                        )
+                                .clickable { vm.setTimeOfDay(h) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             }
@@ -384,6 +444,7 @@ fun GameHudOverlay(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 84.dp)
                     .height(50.dp)
+                    .border(1.5.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
                     .testTag("context_action_button")
             ) {
                 Icon(Icons.Default.TouchApp, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -419,9 +480,13 @@ fun GameHudOverlay(
                 Column(
                     modifier = Modifier
                         .width(340.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CockpitPanel)
-                        .border(1.5.dp, QuetzalCyan.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xF2121D2B), Color(0xF6090F17))
+                            )
+                        )
+                        .border(1.5.dp, QuetzalCyan.copy(alpha = 0.65f), RoundedCornerShape(22.dp))
                         .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -454,6 +519,7 @@ fun GameHudOverlay(
                 }
             }
         }
+    }
     }
 }
 
@@ -584,36 +650,120 @@ private fun DrivingBottomControls(
                 }
             }
 
-            // Instrument Cluster Pill
+            // Pro Digital-Analog Arc Instrument Cluster with dynamic status border
+            val clusterBorderColor = when {
+                hud.fuelRatio < 0.22f && hud.signalBlinkOn -> SignalCrimson.copy(alpha = 0.85f)
+                hud.speedKmh > 75f -> QuetzalCyan.copy(alpha = 0.72f)
+                else -> GlassBorder
+            }
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CockpitPanel)
-                    .border(1.5.dp, GlassBorder, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xE8131D2A), Color(0xF00B1119))
+                        )
+                    )
+                    .border(1.5.dp, clusterBorderColor, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "${hud.speedKmh.toInt()}",
-                        style = MaterialTheme.typography.displayMedium.copy(fontSize = 30.sp),
-                        color = TextPrimary
-                    )
-                    Text("KM/H", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = QuetzalCyan)
+                // Glowing circular arc Speedometer + RPM Gauge
+                Box(
+                    modifier = Modifier.size(66.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val rpmSweep = hud.rpmRatio.coerceIn(0f, 1f) * 240f
+                    val gaugeColor = when {
+                        hud.rpmRatio > 0.84f -> SignalCrimson
+                        hud.rpmRatio > 0.62f -> HighwayAmber
+                        else -> QuetzalCyan
+                    }
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = 5.5.dp.toPx()
+                        val pad = stroke * 0.7f
+                        val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+                        drawArc(
+                            color = Color(0xFF1E2B3A),
+                            startAngle = 150f,
+                            sweepAngle = 240f,
+                            useCenter = false,
+                            topLeft = Offset(pad, pad),
+                            size = arcSize,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                        // Subtle glowing outer halo under active RPM arc
+                        drawArc(
+                            color = gaugeColor.copy(alpha = 0.30f),
+                            startAngle = 150f,
+                            sweepAngle = rpmSweep,
+                            useCenter = false,
+                            topLeft = Offset(pad, pad),
+                            size = arcSize,
+                            style = Stroke(width = stroke + 4.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = gaugeColor,
+                            startAngle = 150f,
+                            sweepAngle = rpmSweep,
+                            useCenter = false,
+                            topLeft = Offset(pad, pad),
+                            size = arcSize,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "${hud.speedKmh.toInt()}",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "KM/H",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                            color = QuetzalCyan
+                        )
+                    }
                 }
-                Column(modifier = Modifier.width(68.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("RPM", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TextSecondary)
-                    LinearProgressIndicator(
-                        progress = { hud.rpmRatio.coerceIn(0f, 1f) },
-                        color = if (hud.rpmRatio > 0.82f) SignalCrimson else HighwayAmber,
-                        trackColor = Color(0xFF1F2B38),
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
-                    )
+                Column(modifier = Modifier.width(66.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "◀",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = if ((hud.leftSignal || hud.hazardsOn) && hud.signalBlinkOn) RouteEmerald else Color(0xFF2B3C4E),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = hud.cameraMode.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                            color = HighwayAmber,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "▶",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = if ((hud.rightSignal || hud.hazardsOn) && hud.signalBlinkOn) RouteEmerald else Color(0xFF2B3C4E),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
-                        text = hud.cameraMode.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        text = "RPM ${(hud.rpmRatio * 3200).toInt()}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
                         color = TextSecondary
+                    )
+                    LinearProgressIndicator(
+                        progress = { hud.fuelRatio.coerceIn(0f, 1f) },
+                        color = if (hud.fuelRatio < 0.25f) SignalCrimson else RouteEmerald,
+                        trackColor = Color(0xFF1F2B38),
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
                     )
                 }
                 // Gear badge (+ shift buttons if manual)
@@ -621,19 +771,20 @@ private fun DrivingBottomControls(
                     if (!settings.autoGearbox) {
                         Box(
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(Color(0xFF1E2D3D))
+                                .border(1.dp, GlassBorder, RoundedCornerShape(10.dp))
                                 .clickable { vm.simulation.shiftGearDown() },
                             contentAlignment = Alignment.Center
-                        ) { Text("-", color = TextPrimary, fontWeight = FontWeight.Bold) }
+                        ) { Text("-", style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Bold) }
                     }
                     Box(
                         modifier = Modifier
-                            .size(width = 36.dp, height = 36.dp)
+                            .size(width = 38.dp, height = 38.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (hud.gear.label == "R") SignalCrimson else QuetzalCyan)
+                            .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                             .testTag("gear_badge"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -647,13 +798,13 @@ private fun DrivingBottomControls(
                     if (!settings.autoGearbox) {
                         Box(
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(Color(0xFF1E2D3D))
+                                .border(1.dp, GlassBorder, RoundedCornerShape(10.dp))
                                 .clickable { vm.simulation.shiftGearUp() },
                             contentAlignment = Alignment.Center
-                        ) { Text("+", color = TextPrimary, fontWeight = FontWeight.Bold) }
+                        ) { Text("+", style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Bold) }
                     }
                 }
             }

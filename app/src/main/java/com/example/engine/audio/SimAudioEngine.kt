@@ -9,8 +9,9 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Low-latency procedural DSP audio synthesizer for diesel engine, air brakes,
- * dual-tone horn, turn signal relay, rain ambience, thunder, and cash chimes.
+ * Studio-grade procedural DSP audio synthesizer for inline-6 diesel engine,
+ * turbocharger whistle, reverse warning beeper, air brakes, dual-tone horn,
+ * turn signal relay, emergency siren, rain ambience, thunder, and cash chimes.
  */
 class SimAudioEngine {
     @Volatile private var running = false
@@ -23,6 +24,9 @@ class SimAudioEngine {
     @Volatile var hornOn: Boolean = false
     @Volatile var rainIntensity: Float = 0f
     @Volatile var sirenOn: Boolean = false
+    @Volatile var reverseBeepOn: Boolean = false
+    @Volatile var speedRatio: Float = 0f
+    @Volatile var cobbleActive: Boolean = false
 
     @Volatile private var airBrakeSamples = 0
     @Volatile private var clickSamples = 0
@@ -69,68 +73,138 @@ class SimAudioEngine {
             val chunk = ShortArray(512)
             var engPhase = 0.0
             var subPhase = 0.0
+            var turboPhase = 0.0
             var hornPhase1 = 0.0
             var hornPhase2 = 0.0
+            var hornEnv = 0.0
             var sirenPhase = 0.0
             var sirenSweep = 0.0
+            var sirenEnv = 0.0
+            var revTimer = 0.0
+            var revPhase = 0.0
             var noiseLP = 0.0
+            var noiseLP2 = 0.0
+            var smoothRpm = 0.16
+            var smoothLoad = 0.0
+            var smoothSpeed = 0.0
+            var cobblePhase = 0.0
             val rng = Random(123)
 
             while (running) {
                 val vol = masterVolume.coerceIn(0f, 1f)
-                val rpm = engineRpm.coerceIn(0.12f, 1.0f)
-                val engFreq = 46.0 + rpm * 105.0
-                val engStep = 2.0 * PI * engFreq / sampleRate
-                val subStep = engStep * 0.5
-                val h1Step = 2.0 * PI * 311.0 / sampleRate
-                val h2Step = 2.0 * PI * 392.0 / sampleRate
+                val targetRpm = engineRpm.coerceIn(0.12f, 1.0f).toDouble()
+                val targetLoad = throttleLoad.coerceIn(0f, 1.0f).toDouble()
+                val targetSpeed = speedRatio.coerceIn(0f, 1.0f).toDouble()
+                val cobbleOn = cobbleActive && engineOn
+                val h1Step = 2.0 * PI * 311.13 / sampleRate // D#4 air horn
+                val h2Step = 2.0 * PI * 392.00 / sampleRate // G4 major third harmony
+                val revStep = 2.0 * PI * 1120.0 / sampleRate
 
                 for (i in chunk.indices) {
+                    smoothRpm += (targetRpm - smoothRpm) * 0.0025
+                    smoothLoad += (targetLoad - smoothLoad) * 0.0035
+                    smoothSpeed += (targetSpeed - smoothSpeed) * 0.0018
+                    val engFreq = 42.0 + smoothRpm * 112.0
+                    val engStep = 2.0 * PI * engFreq / sampleRate
+                    val subStep = engStep * 0.5
+                    val turboFreq = 1280.0 + smoothRpm * 1680.0 + smoothLoad * 520.0
+                    val turboStep = 2.0 * PI * turboFreq / sampleRate
+
                     var sample = 0.0
                     val white = rng.nextDouble() * 2.0 - 1.0
                     noiseLP += (white - noiseLP) * 0.14
+                    noiseLP2 += (noiseLP - noiseLP2) * 0.08
 
                     if (engineOn) {
-                        val cyl = sin(engPhase) * 0.5 + sin(engPhase * 2.0) * 0.28 + sin(subPhase) * 0.35
-                        val chug = 0.78 + 0.22 * sin(subPhase * 0.5)
-                        val loadBoost = 0.14 + throttleLoad * 0.12
-                        sample += (cyl * chug + noiseLP * 0.15) * loadBoost
+                        // Rich 4-harmonic inline-6 diesel firing cycle + subtle idle chop
+                        val cyl = sin(engPhase) * 0.44 +
+                            sin(engPhase * 2.0) * 0.24 +
+                            sin(engPhase * 3.0) * 0.11 +
+                            sin(subPhase) * 0.34
+                        val chug = 0.76 + 0.24 * sin(subPhase * 0.5)
+                        val loadBoost = 0.14 + smoothLoad * 0.14
+                        sample += (cyl * chug + noiseLP2 * 0.22 + noiseLP * 0.08) * loadBoost
+
+                        // Subtle diesel turbocharger spool whistle under acceleration
+                        val turboGain = ((smoothRpm - 0.30) * 0.045 * (0.35 + smoothLoad * 0.65)).coerceIn(0.0, 0.042)
+                        if (turboGain > 0.001) {
+                            sample += sin(turboPhase) * turboGain
+                        }
+
                         engPhase += engStep
                         subPhase += subStep
+                        turboPhase += turboStep
                         if (engPhase > 200 * PI) engPhase -= 200 * PI
                         if (subPhase > 200 * PI) subPhase -= 200 * PI
+                        if (turboPhase > 200 * PI) turboPhase -= 200 * PI
                     }
 
-                    if (hornOn) {
-                        val h = sin(hornPhase1) * 0.5 + sin(hornPhase2) * 0.5
-                        sample += h * 0.34
+                    // Dual-tone truck air horn with smooth pneumatic attack & release
+                    val targetHorn = if (hornOn) 1.0 else 0.0
+                    hornEnv += (targetHorn - hornEnv) * 0.015
+                    if (hornEnv > 0.004) {
+                        val h = sin(hornPhase1) * 0.45 + sin(hornPhase1 * 2.0) * 0.12 +
+                            sin(hornPhase2) * 0.45 + sin(hornPhase2 * 2.0) * 0.10
+                        sample += h * 0.30 * hornEnv
                         hornPhase1 += h1Step
                         hornPhase2 += h2Step
+                        if (hornPhase1 > 200 * PI) hornPhase1 -= 200 * PI
+                        if (hornPhase2 > 200 * PI) hornPhase2 -= 200 * PI
                     }
 
+                    // Realistic bus backup warning beeper in reverse gear
+                    if (reverseBeepOn && engineOn) {
+                        revTimer += 1.0 / sampleRate
+                        if ((revTimer % 0.85) < 0.42) {
+                            sample += sin(revPhase) * 0.10
+                        }
+                        revPhase += revStep
+                        if (revPhase > 200 * PI) revPhase -= 200 * PI
+                    } else {
+                        revTimer = 0.0
+                    }
+
+                    // Dual-layer rain patter ambience
                     if (rainIntensity > 0.01f) {
-                        sample += (white * 0.4 + noiseLP * 0.6) * 0.085 * rainIntensity
+                        sample += (white * 0.32 + noiseLP * 0.48 + noiseLP2 * 0.20) * 0.09 * rainIntensity
                     }
 
-                    if (sirenOn) {
+                    // Speed-sensitive tire rolling hum, wind rush & wet spray sizzle
+                    if (engineOn && smoothSpeed > 0.06) {
+                        val wetBoost = 1.0 + rainIntensity * 0.65
+                        val tireHum = (noiseLP2 * 0.70 + noiseLP * 0.30) * 0.14 * smoothSpeed * wetBoost
+                        val windRush = (noiseLP * 0.55 + white * 0.25) * 0.085 * smoothSpeed * smoothSpeed
+                        sample += tireHum + windRush
+                        if (cobbleOn) {
+                            cobblePhase += (2.0 * PI * (10.0 + smoothSpeed * 22.0)) / sampleRate
+                            if (cobblePhase > 200 * PI) cobblePhase -= 200 * PI
+                            val thump = sin(cobblePhase)
+                            sample += (thump * thump * thump) * 0.07 * smoothSpeed
+                        }
+                    }
+
+                    // Smooth-envelope emergency siren (police + ambulance blend)
+                    val targetSiren = if (sirenOn) 1.0 else 0.0
+                    sirenEnv += (targetSiren - sirenEnv) * 0.004
+                    if (sirenEnv > 0.004) {
                         sirenSweep += 1.0 / sampleRate
-                        val wail = sin(2.0 * PI * 0.72 * sirenSweep)
-                        val hiLo = if ((sirenSweep * 1.9).toInt() % 2 == 0) 640.0 else 860.0
-                        val sFreq = (hiLo + wail * 110.0)
+                        val wail = sin(2.0 * PI * 0.68 * sirenSweep)
+                        val hiLo = if ((sirenSweep * 1.85).toInt() % 2 == 0) 645.0 else 865.0
+                        val sFreq = hiLo + wail * 105.0
                         sirenPhase += 2.0 * PI * sFreq / sampleRate
                         if (sirenPhase > 200 * PI) sirenPhase -= 200 * PI
-                        sample += (sin(sirenPhase) * 0.65 + sin(sirenPhase * 2.0) * 0.2) * 0.16
+                        sample += (sin(sirenPhase) * 0.62 + sin(sirenPhase * 2.0) * 0.18) * 0.15 * sirenEnv
                     }
 
                     if (airBrakeSamples > 0) {
-                        val env = (airBrakeSamples / 9000.0).coerceIn(0.0, 1.0)
-                        sample += white * 0.16 * env
+                        val env = (airBrakeSamples / 9500.0).coerceIn(0.0, 1.0)
+                        sample += (white * 0.65 + noiseLP * 0.35) * 0.16 * env * env
                         airBrakeSamples--
                     }
 
                     if (doorHissSamples > 0) {
-                        val env = (doorHissSamples / 7500.0).coerceIn(0.0, 1.0)
-                        sample += (white * 0.7 + noiseLP * 0.3) * 0.13 * env
+                        val env = (doorHissSamples / 7800.0).coerceIn(0.0, 1.0)
+                        sample += (white * 0.72 + noiseLP * 0.28) * 0.13 * env
                         doorHissSamples--
                     }
 
@@ -142,24 +216,27 @@ class SimAudioEngine {
                     if (chimeSamples > 0) {
                         val freq = if (chimeSamples > 4200) 659.25 else 880.0
                         val env = ((chimeSamples % 4200) / 4200.0).coerceIn(0.0, 1.0)
-                        sample += sin(chimeSamples * 2.0 * PI * freq / sampleRate) * 0.20 * env
+                        sample += (sin(chimeSamples * 2.0 * PI * freq / sampleRate) * 0.18 +
+                            sin(chimeSamples * 4.0 * PI * freq / sampleRate) * 0.04) * env
                         chimeSamples--
                     }
 
                     if (thunderSamples > 0) {
-                        val env = (thunderSamples / 26000.0).coerceIn(0.0, 1.0)
-                        sample += noiseLP * 0.55 * env
+                        val env = (thunderSamples / 28000.0).coerceIn(0.0, 1.0)
+                        sample += (noiseLP2 * 0.75 + noiseLP * 0.25) * 0.58 * env
                         thunderSamples--
                     }
 
                     if (impactSamples > 0) {
-                        val env = (impactSamples / 4200.0).coerceIn(0.0, 1.0)
-                        sample += (noiseLP * 0.7 + sin(impactSamples * 0.08) * 0.3) * 0.45 * env
+                        val env = (impactSamples / 4800.0).coerceIn(0.0, 1.0)
+                        sample += (noiseLP * 0.68 + sin(impactSamples * 0.075) * 0.32) * 0.48 * env
                         impactSamples--
                     }
 
-                    val clamped = (sample * vol).coerceIn(-0.98, 0.98)
-                    chunk[i] = (clamped * 32767.0).toInt().toShort()
+                    // Smooth analog soft-clipper prevents harsh digital distortion
+                    val raw = sample * vol
+                    val limited = raw / (1.0 + kotlin.math.abs(raw) * 0.42)
+                    chunk[i] = (limited.coerceIn(-0.98, 0.98) * 32767.0).toInt().toShort()
                 }
 
                 runCatching { track.write(chunk, 0, chunk.size) }
@@ -179,11 +256,11 @@ class SimAudioEngine {
     }
 
     fun triggerAirBrake() {
-        airBrakeSamples = 9000
+        airBrakeSamples = 9500
     }
 
     fun triggerDoorHiss() {
-        doorHissSamples = 7500
+        doorHissSamples = 7800
     }
 
     fun triggerSignalClick() {
@@ -195,10 +272,10 @@ class SimAudioEngine {
     }
 
     fun triggerThunder() {
-        thunderSamples = 26000
+        thunderSamples = 28000
     }
 
     fun triggerImpact() {
-        impactSamples = 4200
+        impactSamples = 4800
     }
 }

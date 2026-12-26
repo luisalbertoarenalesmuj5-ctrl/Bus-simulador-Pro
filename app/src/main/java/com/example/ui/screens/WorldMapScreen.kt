@@ -1,10 +1,17 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,13 +52,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.hypot
 import com.example.data.model.CityDef
 import com.example.data.model.ContinentStage
 import com.example.engine.world.RoadSeg
@@ -81,7 +93,13 @@ fun WorldMapScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(VolcanicBg)
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color(0xFF0A1622),
+                    0.5f to VolcanicBg,
+                    1.0f to Color(0xFF060B11)
+                )
+            )
             .safeDrawingPadding()
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -195,7 +213,7 @@ fun WorldMapScreen(
                             containerColor = if (selectedStage.playable) RouteEmerald else QuetzalCyan,
                             contentColor = Color(0xFF05180E)
                         ),
-                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("open_guatemala_map_button")
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("open_guatemala_map_button")
                     ) {
                         Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -210,6 +228,7 @@ fun WorldMapScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (sel) QuetzalCyan.copy(alpha = 0.22f) else CockpitCard)
+                                    .border(1.dp, if (sel) QuetzalCyan else Color.Transparent, RoundedCornerShape(10.dp))
                                     .clickable { selectedCity = c }
                                     .padding(9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +246,7 @@ fun WorldMapScreen(
                     Button(
                         onClick = { onTravelToCity(selectedCity.id) },
                         colors = ButtonDefaults.buttonColors(containerColor = RouteEmerald, contentColor = Color(0xFF041A0C)),
-                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("travel_city_button")
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("travel_city_button")
                     ) {
                         Text("VIAJAR A ${selectedCity.shortName.uppercase()}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
@@ -239,16 +258,46 @@ fun WorldMapScreen(
 
 @Composable
 private fun MapSwitchChip(label: String, active: Boolean, onClick: () -> Unit) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = if (active) Color(0xFF061519) else TextSecondary,
+    Box(
         modifier = Modifier
+            .height(48.dp)
             .clip(RoundedCornerShape(50))
             .background(if (active) QuetzalCyan else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
-    )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) Color(0xFF061519) else TextSecondary
+        )
+    }
+}
+
+private fun DrawScope.drawCompassRose(center: Offset, radius: Float) {
+    drawCircle(Color(0xAA061420), radius = radius + 6f, center = center)
+    drawCircle(QuetzalCyan.copy(alpha = 0.55f), radius = radius + 6f, center = center, style = Stroke(width = 1.6f))
+    // Cardinal ticks
+    drawLine(Color(0x66FFFFFF), Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), strokeWidth = 1.4f)
+    drawLine(Color(0x66FFFFFF), Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), strokeWidth = 1.4f)
+    // North red/cyan needle triangle
+    val north = Path().apply {
+        moveTo(center.x, center.y - radius * 0.92f)
+        lineTo(center.x - radius * 0.28f, center.y)
+        lineTo(center.x + radius * 0.28f, center.y)
+        close()
+    }
+    val south = Path().apply {
+        moveTo(center.x, center.y + radius * 0.92f)
+        lineTo(center.x - radius * 0.28f, center.y)
+        lineTo(center.x + radius * 0.28f, center.y)
+        close()
+    }
+    drawPath(north, HighwayAmber)
+    drawPath(south, Color(0xAA94A3B8))
+    drawCircle(Color.White, radius = 2.6f, center = center)
 }
 
 @Composable
@@ -257,8 +306,33 @@ private fun WorldContinentsCanvas(
     selected: ContinentStage,
     onSelect: (ContinentStage) -> Unit
 ) {
+    val pulseTransition = rememberInfiniteTransition(label = "world_map_pulse")
+    val pulse by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radar_pulse"
+    )
     Box(modifier = Modifier.fillMaxSize()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(stages) {
+                    detectTapGestures { tap ->
+                        val w = size.width.toFloat()
+                        val h = size.height.toFloat()
+                        val nearest = stages.minByOrNull { st ->
+                            hypot(st.mapX * w - tap.x, st.mapY * h - tap.y)
+                        }
+                        if (nearest != null && hypot(nearest.mapX * w - tap.x, nearest.mapY * h - tap.y) < 76f) {
+                            onSelect(nearest)
+                        }
+                    }
+                }
+        ) {
             val w = size.width
             val h = size.height
 
@@ -279,37 +353,66 @@ private fun WorldContinentsCanvas(
             }
 
             // Stylized 7 continents
-            // North America + Central America
             poly(listOf(0.08f to 0.16f, 0.30f to 0.12f, 0.32f to 0.30f, 0.23f to 0.44f, 0.28f to 0.56f, 0.21f to 0.51f, 0.14f to 0.38f), Color(0xFF1F4E5F))
-            // South America
             poly(listOf(0.27f to 0.57f, 0.37f to 0.58f, 0.42f to 0.70f, 0.33f to 0.88f, 0.28f to 0.74f), Color(0xFF1B3A4B))
-            // Europe
             poly(listOf(0.46f to 0.18f, 0.60f to 0.16f, 0.62f to 0.30f, 0.47f to 0.32f), Color(0xFF1B3A4B))
-            // Africa
             poly(listOf(0.46f to 0.36f, 0.61f to 0.38f, 0.63f to 0.62f, 0.54f to 0.80f, 0.48f to 0.60f, 0.44f to 0.46f), Color(0xFF1B3A4B))
-            // Asia
             poly(listOf(0.61f to 0.16f, 0.88f to 0.18f, 0.90f to 0.44f, 0.75f to 0.54f, 0.63f to 0.42f), Color(0xFF1B3A4B))
-            // Oceania
             poly(listOf(0.76f to 0.66f, 0.89f to 0.65f, 0.91f to 0.78f, 0.78f to 0.79f), Color(0xFF1B3A4B))
-            // Antarctica
             poly(listOf(0.18f to 0.89f, 0.86f to 0.89f, 0.88f to 0.96f, 0.16f to 0.96f), Color(0xFF334155))
 
-            // Draw stage pins
+            // Dashed golden roadmap arcs connecting Stage 1 (Guatemala) to global stages
+            val originStage = stages.firstOrNull { it.playable }
+            if (originStage != null) {
+                val p0 = Offset(originStage.mapX * w, originStage.mapY * h)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), -pulse * 32f)
+                for (st in stages) {
+                    if (st.stageNumber == originStage.stageNumber) continue
+                    val p2 = Offset(st.mapX * w, st.mapY * h)
+                    val mid = Offset((p0.x + p2.x) * 0.5f, minOf(p0.y, p2.y) - 42f)
+                    val arc = Path().apply {
+                        moveTo(p0.x, p0.y)
+                        quadraticTo(mid.x, mid.y, p2.x, p2.y)
+                    }
+                    val arcColor = if (st.stageNumber == selected.stageNumber) HighwayAmber.copy(alpha = 0.78f) else QuetzalCyan.copy(alpha = 0.25f)
+                    drawPath(arc, arcColor, style = Stroke(width = if (st.stageNumber == selected.stageNumber) 2.4f else 1.4f, pathEffect = dash))
+                }
+            }
+
+            // Draw animated stage pins
             for (st in stages) {
                 val c = Offset(st.mapX * w, st.mapY * h)
-                val pinCol = if (st.playable) RouteEmerald else HighwayAmber.copy(alpha = 0.75f)
-                if (st.stageNumber == selected.stageNumber) {
-                    drawCircle(color = pinCol.copy(alpha = 0.3f), radius = 26f, center = c)
+                val pinCol = if (st.playable) RouteEmerald else HighwayAmber.copy(alpha = 0.82f)
+                if (st.playable) {
+                    drawCircle(
+                        color = RouteEmerald.copy(alpha = (1f - pulse) * 0.55f),
+                        radius = 12f + pulse * 30f,
+                        center = c,
+                        style = Stroke(width = 2.4f)
+                    )
                 }
-                drawCircle(color = pinCol, radius = if (st.playable) 11f else 8f, center = c)
-                drawCircle(color = Color.White, radius = 3.5f, center = c)
+                if (st.stageNumber == selected.stageNumber) {
+                    drawCircle(color = pinCol.copy(alpha = 0.28f), radius = 26f, center = c)
+                    drawCircle(color = pinCol, radius = 26f, center = c, style = Stroke(width = 1.6f))
+                }
+                drawCircle(color = pinCol, radius = if (st.playable) 11.5f else 8.5f, center = c)
+                drawCircle(color = Color.White, radius = 3.6f, center = c)
             }
+
+            drawCompassRose(Offset(w - 38f, 38f), 20f)
         }
-        // Interactive invisible stage tap overlays + stage tags
+        Text(
+            text = "N",
+            style = MaterialTheme.typography.labelSmall,
+            color = HighwayAmber,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 34.dp)
+        )
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .background(Color(0xAA08131E), RoundedCornerShape(8.dp))
+                .background(Color(0xBB08131E), RoundedCornerShape(8.dp))
+                .border(1.dp, GlassBorder, RoundedCornerShape(8.dp))
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -326,69 +429,137 @@ private fun GuatemalaDetailCanvas(
     selectedCity: CityDef,
     onSelectCity: (CityDef) -> Unit
 ) {
+    val pulseTransition = rememberInfiniteTransition(label = "gt_map_pulse")
+    val pulse by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1700, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "city_pulse"
+    )
     Box(modifier = Modifier.fillMaxSize()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(cities) {
+                    detectTapGestures { tap ->
+                        fun toMapLocal(wx: Float, wz: Float): Offset {
+                            val u = ((wx + 590f) / 1140f).coerceIn(0f, 1f)
+                            val v = ((wz + 380f) / 910f).coerceIn(0f, 1f)
+                            return Offset(u * size.width, v * size.height)
+                        }
+                        val nearest = cities.minByOrNull { c ->
+                            val p = toMapLocal(c.x, c.z)
+                            hypot(p.x - tap.x, p.y - tap.y)
+                        }
+                        if (nearest != null) {
+                            val p = toMapLocal(nearest.x, nearest.z)
+                            if (hypot(p.x - tap.x, p.y - tap.y) < 72f) onSelectCity(nearest)
+                        }
+                    }
+                }
+        ) {
             fun toMap(wx: Float, wz: Float): Offset {
                 val u = ((wx + 590f) / 1140f).coerceIn(0f, 1f)
                 val v = ((wz + 380f) / 910f).coerceIn(0f, 1f)
                 return Offset(u * size.width, v * size.height)
             }
 
-            // Lake Atitlán
+            // Subtle topographic grid
+            for (i in 1..6) {
+                drawLine(Color(0x165EEAD4), Offset(0f, size.height * i / 7f), Offset(size.width, size.height * i / 7f), 1f)
+                drawLine(Color(0x165EEAD4), Offset(size.width * i / 7f, 0f), Offset(size.width * i / 7f, size.height), 1f)
+            }
+
+            // Organic Lake Atitlán oval with subtle sheen
             val lt = toMap(-525f, 0f)
             val lb = toMap(-335f, 240f)
-            drawRect(Color(0xFF0E6BA8), topLeft = lt, size = Size(lb.x - lt.x, lb.y - lt.y))
+            val lakeSize = Size(lb.x - lt.x, lb.y - lt.y)
+            drawOval(Color(0xFF0A4D7C), topLeft = lt, size = lakeSize)
+            drawOval(Color(0x6614B8A6), topLeft = Offset(lt.x + 6f, lt.y + 8f), size = Size((lakeSize.width - 12f).coerceAtLeast(4f), (lakeSize.height - 16f).coerceAtLeast(4f)), style = Stroke(width = 2.2f))
 
             // Base Central de Buses yard footprint
             val dTop = toMap(84f, -78f)
             val dBot = toMap(176f, -7f)
             drawRect(
-                color = RouteEmerald.copy(alpha = 0.55f),
+                color = RouteEmerald.copy(alpha = 0.45f),
                 topLeft = dTop,
                 size = Size((dBot.x - dTop.x).coerceAtLeast(10f), (dBot.y - dTop.y).coerceAtLeast(8f))
             )
+            drawRect(
+                color = RouteEmerald,
+                topLeft = dTop,
+                size = Size((dBot.x - dTop.x).coerceAtLeast(10f), (dBot.y - dTop.y).coerceAtLeast(8f)),
+                style = Stroke(width = 1.6f)
+            )
 
-            // Highway network
+            // Highway network casing + bright lane fill
             for (r in roads) {
+                val s = toMap(r.x1, r.z1)
+                val e = toMap(r.x2, r.z2)
+                drawLine(Color(0xCC061018), start = s, end = e, strokeWidth = if (r.width >= 13f) 12.5f else 9.0f, cap = StrokeCap.Round)
+            }
+            for (r in roads) {
+                val s = toMap(r.x1, r.z1)
+                val e = toMap(r.x2, r.z2)
                 drawLine(
-                    color = if (r.isCobble) HighwayAmber else Color(0xFF64748B),
-                    start = toMap(r.x1, r.z1),
-                    end = toMap(r.x2, r.z2),
-                    strokeWidth = if (r.width >= 13f) 8.5f else 5.8f,
+                    color = if (r.isCobble) HighwayAmber else Color(0xFF7B93AB),
+                    start = s,
+                    end = e,
+                    strokeWidth = if (r.width >= 13f) 8.0f else 5.2f,
                     cap = StrokeCap.Round
                 )
             }
 
-            // City pins
+            // City pins with animated selection ring
             for (c in cities) {
                 val pt = toMap(c.x, c.z)
                 val isSel = c.id == selectedCity.id
-                if (isSel) drawCircle(QuetzalCyan.copy(alpha = 0.3f), radius = 24f, center = pt)
                 val pinColor = when {
                     c.id == "base_buses" -> RouteEmerald
                     c.hasBorderControl -> HighwayAmber
                     isSel -> RouteEmerald
                     else -> QuetzalCyan
                 }
+                if (isSel) {
+                    drawCircle(pinColor.copy(alpha = (1f - pulse) * 0.65f), radius = 12f + pulse * 26f, center = pt, style = Stroke(width = 2.4f))
+                    drawCircle(pinColor.copy(alpha = 0.25f), radius = 20f, center = pt)
+                }
                 drawCircle(pinColor, radius = if (c.id == "base_buses") 11.5f else 9.5f, center = pt)
                 drawCircle(Color.White, radius = 3.5f, center = pt)
             }
+
+            drawCompassRose(Offset(size.width - 36f, 84f), 19f)
         }
         LazyRow(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .background(Color(0xAA08131E), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .background(Color(0xCC08131E), RoundedCornerShape(10.dp))
+                .border(1.dp, GlassBorder, RoundedCornerShape(10.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(cities, key = { it.id }) { c ->
-                Text(
-                    text = c.shortName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (c.id == selectedCity.id) RouteEmerald else TextSecondary,
-                    modifier = Modifier.clickable { onSelectCity(c) }
-                )
+                val sel = c.id == selectedCity.id
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (sel) RouteEmerald.copy(alpha = 0.20f) else Color.Transparent)
+                        .clickable { onSelectCity(c) }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = c.shortName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                        color = if (sel) RouteEmerald else TextSecondary
+                    )
+                }
             }
         }
     }
