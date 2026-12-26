@@ -121,6 +121,10 @@ class SimWorldSimulation(
     // Persistent seated passenger count rendered visibly inside the bus cabin!
     var seatedPassengersCount: Int = 4
 
+    // Live accidents & emergency response (Police + Ambulance!)
+    val activeAccidents = mutableListOf<AccidentEvent>()
+    private var nextAccidentId = 1
+
     // Dynamic feedback
     var statusBanner: String = ""
     private var bannerTimer: Float = 0f
@@ -752,22 +756,28 @@ class SimWorldSimulation(
         if (isPaused) {
             audio.engineOn = false
             audio.hornOn = false
+            audio.sirenOn = false
             return
         }
 
         stepTraffic(dt)
         stepPedestrians(dt)
+        stepAccidents(dt)
         stepAnimals(dt)
 
         if (!isPlaying) {
             audio.engineOn = false
             audio.hornOn = false
+            audio.sirenOn = false
             return
         }
 
         audio.masterVolume = settings.masterVolume
         audio.hornOn = controls.hornPressed && playerMode == PlayerMode.DRIVING
         audio.engineOn = playerMode == PlayerMode.DRIVING && fuelRatio > 0.005f
+        audio.sirenOn = activeAccidents.any {
+            it.police.state != EmergencyState.RETURNING || it.ambulance.state != EmergencyState.RETURNING
+        }
 
         when (playerMode) {
             PlayerMode.DRIVING -> stepDriving(dt)
@@ -874,10 +884,47 @@ class SimWorldSimulation(
 
         for (v in traffic) {
             val dist = VecMath.dist2D(busX, busZ, v.x, v.z)
-            if (dist < 3.8f && impactCooldown <= 0f && abs(speedMs) > 2.5f) {
-                registerImpact(abs(speedMs) * 0.02f)
-                speedMs *= 0.25f
-                v.speed = 0f
+            val minSep = 3.85f
+            if (dist < minSep && dist > 0.001f) {
+                // Separate bus and car cleanly so neither EVER passes through the other!
+                val nx = (busX - v.x) / dist
+                val nz = (busZ - v.z) / dist
+                val overlap = minSep - dist
+                val bRes = world.resolveCircleCollision(busX + nx * overlap * 0.45f, busZ + nz * overlap * 0.45f, spec.width * 0.55f + 0.6f)
+                busX = bRes[0]; busZ = bRes[1]
+                val vRes = world.resolveCircleCollision(v.x - nx * overlap * 0.55f, v.z - nz * overlap * 0.55f, 1.85f)
+                v.x = vRes[0]; v.z = vRes[1]
+
+                if (impactCooldown <= 0f && abs(speedMs) > 3.2f) {
+                    val dmg = (abs(speedMs) * 0.022f).coerceIn(0.05f, 0.22f)
+                    registerImpact(dmg)
+                    speedMs *= -0.18f
+                    v.crashed = true
+                    v.crashTimer = 0f
+                    v.speed = 0f
+                    v.spinVel = if ((v.x + v.z).toInt() % 2 == 0) 2.2f else -2.2f
+                    triggerAccident(v.x, v.z, isPedestrian = false, vehicle = v)
+                }
+            }
+        }
+
+        // Check collision with pedestrians -> real accident + Police & Ambulance response!
+        for (p in pedestrians) {
+            if (p.walkState == PedestrianWalkState.INJURED) continue
+            val dist = VecMath.dist2D(busX, busZ, p.x, p.z)
+            if (dist < 3.1f && abs(speedMs) > 2.2f) {
+                p.walkState = PedestrianWalkState.INJURED
+                p.currentSpeed = 0f
+                p.injuredTimer = 0f
+                // Nudge slightly forward away from bumper so injured figure is clearly visible
+                p.x += sin(busHeadingRad) * 2.4f
+                p.z += cos(busHeadingRad) * 2.4f
+                if (impactCooldown <= 0f) {
+                    registerImpact(0.10f)
+                }
+                speedMs *= 0.28f
+                triggerAccident(p.x, p.z, isPedestrian = true, pedestrian = p)
+                break
             }
         }
 
@@ -897,11 +944,179 @@ class SimWorldSimulation(
     }
 
     private fun registerImpact(amount: Float) {
-        impactCooldown = 0.8f
+        impactCooldown = 0.85f
         damageRatio = (damageRatio + amount).coerceAtMost(1f)
         activeMission = activeMission?.let { it.copy(damageTaken = (it.damageTaken + amount).coerceAtMost(1f)) }
         audio.triggerImpact()
         showBanner("¡Colisión! Daño mecánico +${(amount * 100).toInt()}%")
+    }
+
+    private fun triggerAccident(
+        ax: Float, az: Float,
+        isPedestrian: Boolean,
+        pedestrian: PedestrianNpc? = null,
+        vehicle: TrafficVehicle? = null
+    ) {
+        // Avoid spawning duplicate overlapping dispatches at the exact same spot
+        if (activeAccidents.any { VecMath.dist2D(it.x, it.z, ax, az) < 18f }) return
+        if (activeAccidents.size >= 2) {
+            // Release oldest finished/earliest unit so performance stays silky smooth
+            val old = activeAccidents.removeAt(0)
+            old.vehicle?.let { it.crashed = false; it.spinVel = 0f }
+            old.pedestrian?.let { it.walkState = PedestrianWalkState.ON_SIDEWALK; it.x = it.homeX; it.z = it.homeZ }
+        }
+
+        val policeTarget = world.resolveCircleCollision(ax + 6.4f, az - 3.8f, 2.2f)
+        val ambTarget = world.resolveCircleCollision(ax - 6.8f, az + 4.0f, 2.4f)
+        val policeSpawn = world.resolveCircleCollision(ax + 68f, az - 24f, 2.2f)
+        val ambSpawn = world.resolveCircleCollision(ax - 74f, az + 26f, 2.4f)
+
+        val policeUnit = EmergencyUnit(
+            kind = EmergencyUnitKind.POLICE,
+            x = policeSpawn[0], z = policeSpawn[1],
+            headingRad = VecMath.headingFromDelta(policeTarget[0] - policeSpawn[0], policeTarget[1] - policeSpawn[1]),
+            speed = 16f,
+            state = EmergencyState.DISPATCHING,
+            spawnX = policeSpawn[0], spawnZ = policeSpawn[1],
+            targetX = policeTarget[0], targetZ = policeTarget[1]
+        )
+        val ambUnit = EmergencyUnit(
+            kind = EmergencyUnitKind.AMBULANCE,
+            x = ambSpawn[0], z = ambSpawn[1],
+            headingRad = VecMath.headingFromDelta(ambTarget[0] - ambSpawn[0], ambTarget[1] - ambSpawn[1]),
+            speed = 15f,
+            state = EmergencyState.DISPATCHING,
+            spawnX = ambSpawn[0], spawnZ = ambSpawn[1],
+            targetX = ambTarget[0], targetZ = ambTarget[1]
+        )
+        activeAccidents += AccidentEvent(
+            id = nextAccidentId++,
+            x = ax, z = az,
+            isPedestrian = isPedestrian,
+            pedestrian = pedestrian,
+            vehicle = vehicle,
+            police = policeUnit,
+            ambulance = ambUnit
+        )
+        showBanner(
+            if (isPedestrian) "🚨 ¡ACCIDENTE! Peatón atropellado — Policía y Ambulancia en camino"
+            else "🚨 ¡CHOQUE VIAL! Policía y Ambulancia despachadas a la escena"
+        )
+    }
+
+    private fun stepEmergencyUnit(unit: EmergencyUnit, accident: AccidentEvent, dt: Float) {
+        val goalX = if (unit.state == EmergencyState.RETURNING) unit.spawnX else unit.targetX
+        val goalZ = if (unit.state == EmergencyState.RETURNING) unit.spawnZ else unit.targetZ
+
+        when (unit.state) {
+            EmergencyState.DISPATCHING -> {
+                val dx = goalX - unit.x
+                val dz = goalZ - unit.z
+                val dist = sqrt(dx * dx + dz * dz)
+                if (dist < 2.2f) {
+                    unit.speed = 0f
+                    unit.state = EmergencyState.ON_SCENE
+                    unit.headingRad = VecMath.headingFromDelta(accident.x - unit.x, accident.z - unit.z)
+                    // Deploy Officer (police) or Paramedic (ambulance) right beside the vehicle!
+                    unit.responderActive = true
+                    unit.responderX = unit.x + sin(unit.headingRad + 1.57f) * 2.1f
+                    unit.responderZ = unit.z + cos(unit.headingRad + 1.57f) * 2.1f
+                    unit.responderHeadingRad = VecMath.headingFromDelta(accident.x - unit.responderX, accident.z - unit.responderZ)
+                    unit.responderWalkPhase = 0f
+                } else {
+                    val targetH = VecMath.headingFromDelta(dx, dz)
+                    unit.headingRad = VecMath.moveAngleToward(unit.headingRad, targetH, dt * 4.8f)
+                    val desiredSpd = if (dist < 14f) 7.5f else 17.5f
+                    unit.speed = VecMath.lerp(unit.speed, desiredSpd, dt * 3.5f)
+                    val nx = unit.x + sin(unit.headingRad) * unit.speed * dt
+                    val nz = unit.z + cos(unit.headingRad) * unit.speed * dt
+                    val res = world.resolveCircleCollision(nx, nz, 2.0f)
+                    unit.x = res[0]
+                    unit.z = res[1]
+                    if (res[2] > 0.5f) {
+                        // Slide cleanly around building corner toward target
+                        unit.headingRad = VecMath.wrapAngle(unit.headingRad + 0.55f)
+                    }
+                }
+            }
+            EmergencyState.ON_SCENE -> {
+                unit.speed = 0f
+                if (unit.responderActive) {
+                    val stopDist = if (unit.kind == EmergencyUnitKind.AMBULANCE) 1.55f else 3.2f
+                    val rdx = accident.x - unit.responderX
+                    val rdz = accident.z - unit.responderZ
+                    val rDist = sqrt(rdx * rdx + rdz * rdz)
+                    if (rDist > stopDist) {
+                        unit.responderHeadingRad = VecMath.moveAngleToward(unit.responderHeadingRad, VecMath.headingFromDelta(rdx, rdz), dt * 6f)
+                        unit.responderSpeed = 2.9f
+                        unit.responderX += (rdx / rDist) * unit.responderSpeed * dt
+                        unit.responderZ += (rdz / rDist) * unit.responderSpeed * dt
+                        unit.responderWalkPhase += dt * 10.5f
+                    } else {
+                        unit.responderSpeed = 0f
+                        unit.responderHeadingRad = VecMath.moveAngleToward(unit.responderHeadingRad, VecMath.headingFromDelta(rdx, rdz), dt * 4f)
+                    }
+                }
+            }
+            EmergencyState.RETURNING -> {
+                unit.responderActive = false
+                val dx = goalX - unit.x
+                val dz = goalZ - unit.z
+                val dist = sqrt(dx * dx + dz * dz)
+                if (dist > 1.5f) {
+                    unit.headingRad = VecMath.moveAngleToward(unit.headingRad, VecMath.headingFromDelta(dx, dz), dt * 4.2f)
+                    unit.speed = VecMath.lerp(unit.speed, 16.0f, dt * 3.0f)
+                    val res = world.resolveCircleCollision(
+                        unit.x + sin(unit.headingRad) * unit.speed * dt,
+                        unit.z + cos(unit.headingRad) * unit.speed * dt,
+                        2.0f
+                    )
+                    unit.x = res[0]; unit.z = res[1]
+                }
+            }
+        }
+    }
+
+    private fun stepAccidents(dt: Float) {
+        val iter = activeAccidents.iterator()
+        while (iter.hasNext()) {
+            val acc = iter.next()
+            acc.timer += dt
+            acc.pedestrian?.let { it.injuredTimer += dt }
+            acc.vehicle?.let {
+                it.crashTimer += dt
+                if (abs(it.spinVel) > 0.05f) {
+                    it.headingRad = VecMath.wrapAngle(it.headingRad + it.spinVel * dt)
+                    it.spinVel = VecMath.lerp(it.spinVel, 0f, dt * 3.2f)
+                }
+            }
+            stepEmergencyUnit(acc.police, acc, dt)
+            stepEmergencyUnit(acc.ambulance, acc, dt)
+
+            val bothOnScene = acc.police.state == EmergencyState.ON_SCENE && acc.ambulance.state == EmergencyState.ON_SCENE
+            if (bothOnScene && acc.timer >= acc.sceneHoldSec) {
+                acc.police.state = EmergencyState.RETURNING
+                acc.ambulance.state = EmergencyState.RETURNING
+                acc.police.responderActive = false
+                acc.ambulance.responderActive = false
+                acc.pedestrian?.let {
+                    it.walkState = PedestrianWalkState.ON_SIDEWALK
+                    it.x = it.homeX
+                    it.z = it.homeZ
+                    it.crossCooldown = 12f
+                }
+                acc.vehicle?.let {
+                    it.crashed = false
+                    it.spinVel = 0f
+                    it.speed = 3.5f
+                }
+                showBanner("✅ Emergencia atendida — Policía y Ambulancia despejan la vía")
+            }
+
+            if (acc.police.state == EmergencyState.RETURNING && acc.ambulance.state == EmergencyState.RETURNING && acc.timer >= acc.sceneHoldSec + 6.5f) {
+                iter.remove()
+            }
+        }
     }
 
     private fun stepOnFoot(dt: Float) {
@@ -976,8 +1191,9 @@ class SimWorldSimulation(
         }
 
         if (boardingPassengers.isNotEmpty()) {
-            val (doorOutX, doorOutZ) = busDoorWorldPos(2.35f)
-            val (doorInX, doorInZ) = busDoorWorldPos(0.85f)
+            val (doorApronX, doorApronZ) = busDoorWorldPos(2.75f)
+            val (doorStepX, doorStepZ) = busDoorWorldPos(1.55f)
+            val (doorInX, doorInZ) = busDoorWorldPos(0.45f)
             val allowBoard = doorOpen && abs(speedMs) < 3.5f
 
             val waiting = boardingPassengers.filter { it.stage == PassengerStage.WAITING_AT_STOP }
@@ -985,7 +1201,7 @@ class SimWorldSimulation(
                 it.stage == PassengerStage.WALKING_TO_DOOR || it.stage == PassengerStage.CLIMBING_IN
             }
 
-            if (allowBoard && activeBoarders < 2 && waiting.isNotEmpty()) {
+            if (allowBoard && activeBoarders < 1 && waiting.isNotEmpty()) {
                 val nextP = waiting.minByOrNull { it.queueIndex }
                 if (nextP != null) {
                     nextP.stage = PassengerStage.WALKING_TO_DOOR
@@ -999,9 +1215,9 @@ class SimWorldSimulation(
                 val p = iter.next()
                 when (p.stage) {
                     PassengerStage.WAITING_AT_STOP -> {
-                        if (VecMath.dist2D(p.x, p.z, busX, busZ) < 28f) {
-                            val face = VecMath.headingFromDelta(busX - p.x, busZ - p.z)
-                            p.headingRad = VecMath.moveAngleToward(p.headingRad, face, dt * 3.0f)
+                        if (VecMath.dist2D(p.x, p.z, busX, busZ) < 32f) {
+                            val face = VecMath.headingFromDelta(doorApronX - p.x, doorApronZ - p.z)
+                            p.headingRad = VecMath.moveAngleToward(p.headingRad, face, dt * 3.5f)
                         }
                         p.speed = VecMath.lerp(p.speed, 0f, dt * 8f)
                         p.y = VecMath.lerp(p.y, 0.02f, dt * 8f)
@@ -1011,17 +1227,17 @@ class SimWorldSimulation(
                             p.stage = PassengerStage.WAITING_AT_STOP
                             p.speed = 0f
                         } else {
-                            val dx = doorOutX - p.x
-                            val dz = doorOutZ - p.z
+                            val dx = doorApronX - p.x
+                            val dz = doorApronZ - p.z
                             val dist = sqrt(dx * dx + dz * dz)
-                            if (dist < 0.72f) {
+                            if (dist < 0.55f) {
                                 p.stage = PassengerStage.CLIMBING_IN
                                 p.stageTimer = 0f
                             } else {
                                 val targetH = VecMath.headingFromDelta(dx, dz)
-                                p.headingRad = VecMath.moveAngleToward(p.headingRad, targetH, dt * 5.2f)
-                                val spd = p.maxWalkSpeed
-                                p.speed = VecMath.lerp(p.speed, spd, dt * 6f)
+                                p.headingRad = VecMath.moveAngleToward(p.headingRad, targetH, dt * 6.5f)
+                                val spd = p.maxWalkSpeed * if (dist < 1.8f) 0.72f else 1.0f
+                                p.speed = VecMath.lerp(p.speed, spd, dt * 6.5f)
                                 p.x += (dx / dist) * p.speed * dt
                                 p.z += (dz / dist) * p.speed * dt
                                 p.walkPhase += dt * p.speed * 3.85f
@@ -1030,14 +1246,20 @@ class SimWorldSimulation(
                     }
                     PassengerStage.CLIMBING_IN -> {
                         p.stageTimer += dt
-                        val t = (p.stageTimer / 0.75f).coerceIn(0f, 1f)
-                        p.x = VecMath.lerp(p.x, doorInX, dt * 4.5f)
-                        p.z = VecMath.lerp(p.z, doorInZ, dt * 4.5f)
-                        p.y = VecMath.lerp(0.02f, 0.62f, t)
+                        val t = (p.stageTimer / 0.95f).coerceIn(0f, 1f)
+                        val goalX = if (t < 0.45f) doorStepX else doorInX
+                        val goalZ = if (t < 0.45f) doorStepZ else doorInZ
+                        p.x = VecMath.lerp(p.x, goalX, dt * 5.2f)
+                        p.z = VecMath.lerp(p.z, goalZ, dt * 5.2f)
+                        // Realistic step-up onto bus stairs (0.02m curb -> 0.42m first step -> 0.76m cabin floor)
+                        p.y = when {
+                            t < 0.35f -> VecMath.lerp(0.02f, 0.38f, t / 0.35f)
+                            else -> VecMath.lerp(0.38f, 0.78f, (t - 0.35f) / 0.65f)
+                        }
                         val faceIn = VecMath.headingFromDelta(doorInX - p.x, doorInZ - p.z)
-                        p.headingRad = VecMath.moveAngleToward(p.headingRad, faceIn, dt * 6f)
-                        p.speed = 1.25f
-                        p.walkPhase += dt * 4.8f
+                        p.headingRad = VecMath.moveAngleToward(p.headingRad, faceIn, dt * 7.5f)
+                        p.speed = 1.15f
+                        p.walkPhase += dt * 4.5f
                         if (t >= 1f) {
                             p.stage = PassengerStage.BOARDED
                             boardedNow++
@@ -1116,6 +1338,10 @@ class SimWorldSimulation(
         val nTraffic = traffic.size
         for (i in 0 until nTraffic) {
             val v = traffic[i]
+            if (v.crashed) {
+                v.speed = VecMath.lerp(v.speed, 0f, dt * 5.5f)
+                continue
+            }
             val loop = world.trafficLoops[v.loopIndex]
             val target = loop[v.waypointIndex]
             val dx = target.x - v.x
@@ -1154,22 +1380,32 @@ class SimWorldSimulation(
                 }
             }
 
-            // 2. Yield politely to ANY pedestrian crossing in front of the car!
+            // 2. Yield politely to ANY pedestrian crossing or injured on the road!
             if (!mustStop) {
                 for (p in pedestrians) {
-                    if (p.walkState != PedestrianWalkState.CROSSING) continue
+                    if (p.walkState != PedestrianWalkState.CROSSING && p.walkState != PedestrianWalkState.INJURED) continue
                     val pdx = p.x - v.x
                     val pdz = p.z - v.z
                     val ahead = pdx * fwdX + pdz * fwdZ
                     val lateral = abs(pdx * -fwdZ + pdz * fwdX)
-                    if (ahead in 1.0f..14.5f && lateral < 4.8f) {
+                    if (ahead in 1.0f..16.0f && lateral < 5.2f) {
                         mustStop = true
                         break
                     }
                 }
             }
 
-            // 3. Yield to player's bus when bus is ahead in path
+            // 3. Yield to active accident scenes
+            if (!mustStop) {
+                for (acc in activeAccidents) {
+                    if (VecMath.dist2D(v.x, v.z, acc.x, acc.z) < 16f) {
+                        mustStop = true
+                        break
+                    }
+                }
+            }
+
+            // 4. Yield to player's bus when bus is ahead in path
             if (!mustStop) {
                 val bdx = busX - v.x
                 val bdz = busZ - v.z
@@ -1180,7 +1416,7 @@ class SimWorldSimulation(
                 }
             }
 
-            // 4. Keep realistic car-to-car following distance (no overlapping pileups!)
+            // 5. Keep realistic car-to-car following distance (no overlapping pileups!)
             if (!mustStop) {
                 for (j in 0 until nTraffic) {
                     if (i == j) continue
@@ -1201,8 +1437,13 @@ class SimWorldSimulation(
             val accelLerp = if (mustStop) dt * 4.8f else dt * 2.4f
             v.speed = VecMath.lerp(v.speed, targetSpeed, accelLerp)
             if (v.speed < 0.08f && mustStop) v.speed = 0f
-            v.x += fwdX * v.speed * dt
-            v.z += fwdZ * v.speed * dt
+            val nextVx = v.x + fwdX * v.speed * dt
+            val nextVz = v.z + fwdZ * v.speed * dt
+            // Solid building/house collision so NO traffic car EVER drives through a house or building!
+            val vRes = world.resolveCircleCollision(nextVx, nextVz, 1.85f)
+            v.x = vRes[0]
+            v.z = vRes[1]
+            if (vRes[2] > 0.5f) v.speed *= 0.25f
         }
     }
 
@@ -1225,6 +1466,11 @@ class SimWorldSimulation(
             if (p.isOfficer) {
                 p.walkPhase += dt * 1.1f
                 p.currentSpeed = 0f
+                continue
+            }
+            if (p.walkState == PedestrianWalkState.INJURED) {
+                p.currentSpeed = 0f
+                p.injuredTimer += dt
                 continue
             }
 
@@ -1492,7 +1738,13 @@ class SimWorldSimulation(
             trafficCount = traffic.size,
             checkpointAlert = VecMath.dist2D(busX, busZ, 218f, 310f) < 28f && borderGateOpenAnim < 0.5f,
             fps = currentFps,
-            signalBlinkOn = signalBlinkOn
+            signalBlinkOn = signalBlinkOn,
+            emergencyActive = activeAccidents.isNotEmpty(),
+            emergencyLabel = activeAccidents.firstOrNull()?.let { acc ->
+                val arriving = acc.police.state == EmergencyState.ON_SCENE || acc.ambulance.state == EmergencyState.ON_SCENE
+                if (arriving) "EMERGENCIA EN ESCENA • POLICÍA Y AMBULANCIA"
+                else "EMERGENCIA DESPACHADA • SIRENAS EN CAMINO"
+            } ?: ""
         )
     }
 }

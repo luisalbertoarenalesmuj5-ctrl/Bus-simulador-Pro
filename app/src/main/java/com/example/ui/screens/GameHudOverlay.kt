@@ -261,6 +261,22 @@ fun GameHudOverlay(
                             .padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
+
+                if (hud.emergencyActive) {
+                    val emColor = if (hud.signalBlinkOn) SignalCrimson else Color(0xFF1D4ED8)
+                    Text(
+                        text = hud.emergencyLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(emColor)
+                            .border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .testTag("emergency_alert_badge")
+                    )
+                }
             }
 
             // Right: Utility buttons (Weather/Time, Camera, Map, Pause)

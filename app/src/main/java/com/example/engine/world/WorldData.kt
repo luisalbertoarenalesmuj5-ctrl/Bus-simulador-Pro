@@ -156,7 +156,9 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         buildRetalhuleu()
         buildBusShelters()
         buildNeighborhoodHouses()
+        registerLandmarkColliders()
         buildHighwayProps()
+        sanitizeRoadProps()
         buildTrafficLoops()
     }
 
@@ -422,20 +424,20 @@ class GuatemalaWorld(val cities: List<CityDef>) {
 
         addBuilding(
             BuildingObj(
-                id = "gt_workshop", x = -30f, z = 46f, w = 14f, h = 6.2f, d = 11f,
+                id = "gt_workshop", x = -34f, z = 44f, w = 13f, h = 6.2f, d = 10f,
                 r = 0.52f, g = 0.58f, b = 0.66f, roofR = 0.12f, roofG = 0.48f, roofB = 0.62f,
                 style = BuildingStyle.WORKSHOP, explorable = true,
-                displayName = "Taller Mecánico Central", doorOffsetX = 7.5f, doorOffsetZ = 0f,
+                displayName = "Taller Mecánico Central", doorOffsetX = 7.0f, doorOffsetZ = 0f,
                 interiorType = InteriorType.WORKSHOP_BAY
             )
         )
-        serviceZones += ServiceZone(-18f, 46f, 8.5f, ServiceKind.WORKSHOP, "Ciudad de Guatemala")
+        serviceZones += ServiceZone(-20f, 44f, 8.0f, ServiceKind.WORKSHOP, "Ciudad de Guatemala")
 
         signs += SignObj(13f, 11f, 0f, SignKind.CITY_SIGN)
         signs += SignObj(-13f, -11f, 90f, SignKind.SPEED_LIMIT)
-        lamps += LampObj(11f, -16f); lamps += LampObj(-11f, 16f)
-        lamps += LampObj(11f, 36f); lamps += LampObj(-11f, -36f)
-        lamps += LampObj(42f, 10.5f); lamps += LampObj(-42f, -10.5f)
+        lamps += LampObj(11.5f, -16f); lamps += LampObj(-11.5f, 16f)
+        lamps += LampObj(11.5f, 36f); lamps += LampObj(-11.5f, -36f)
+        lamps += LampObj(42f, 11.5f); lamps += LampObj(-42f, -11.5f)
     }
 
     private fun buildBusDepot() {
@@ -541,14 +543,14 @@ class GuatemalaWorld(val cities: List<CityDef>) {
             )
         )
         serviceZones += ServiceZone(-236f, -32f, 8.5f, ServiceKind.GAS, "Antigua Guatemala")
-        signs += SignObj(-145f, -30f, -90f, SignKind.CITY_SIGN)
+        signs += SignObj(-135f, -29f, -90f, SignKind.CITY_SIGN)
         lamps += LampObj(-164f, -49f); lamps += LampObj(-196f, -31f)
     }
 
     private fun buildPanajachel() {
         addBuilding(
             BuildingObj(
-                id = "pan_cafe", x = -336f, z = 112f, w = 13f, h = 5.2f, d = 10f,
+                id = "pan_cafe", x = -336f, z = 116f, w = 13f, h = 5.2f, d = 10f,
                 r = 0.90f, g = 0.86f, b = 0.72f, roofR = 0.58f, roofG = 0.30f, roofB = 0.18f,
                 style = BuildingStyle.MARKET, explorable = true,
                 displayName = "Comedor Vista al Lago", doorOffsetX = -7f, doorOffsetZ = 0f,
@@ -564,14 +566,14 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         )
         addBuilding(
             BuildingObj(
-                id = "pan_gas", x = -336f, z = 96f, w = 10f, h = 4.6f, d = 8f,
+                id = "pan_gas", x = -298f, z = 96f, w = 10f, h = 4.6f, d = 8f,
                 r = 0.92f, g = 0.94f, b = 0.96f, roofR = 0.92f, roofG = 0.56f, roofB = 0.10f,
                 style = BuildingStyle.GAS_STATION
             )
         )
-        serviceZones += ServiceZone(-348f, 96f, 8.5f, ServiceKind.GAS, "Panajachel")
+        serviceZones += ServiceZone(-308f, 96f, 8.5f, ServiceKind.GAS, "Panajachel")
         signs += SignObj(-330f, 108f, 180f, SignKind.CITY_SIGN)
-        lamps += LampObj(-369f, 108f); lamps += LampObj(-369f, 148f)
+        lamps += LampObj(-370f, 108f); lamps += LampObj(-370f, 148f)
     }
 
     private fun buildEscuintla() {
@@ -607,9 +609,9 @@ class GuatemalaWorld(val cities: List<CityDef>) {
                 interiorType = InteriorType.MARKET
             )
         )
-        signs += SignObj(10f, 224f, 0f, SignKind.CITY_SIGN)
-        signs += SignObj(30f, 210f, 0f, SignKind.CHECKPOINT)
-        lamps += LampObj(10f, 175f); lamps += LampObj(30f, 252f)
+        signs += SignObj(2f, 224f, 0f, SignKind.CITY_SIGN)
+        signs += SignObj(34f, 210f, 0f, SignKind.CHECKPOINT)
+        lamps += LampObj(26f, 175f); lamps += LampObj(34f, 254f)
     }
 
     private fun buildBorderPedroAlvarado() {
@@ -631,16 +633,16 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         )
         addBuilding(
             BuildingObj(
-                id = "border_gas", x = 188f, z = 286f, w = 11f, h = 4.8f, d = 8f,
+                id = "border_gas", x = 192f, z = 278f, w = 11f, h = 4.8f, d = 8f,
                 r = 0.92f, g = 0.94f, b = 0.96f, roofR = 0.92f, roofG = 0.56f, roofB = 0.10f,
                 style = BuildingStyle.GAS_STATION
             )
         )
-        serviceZones += ServiceZone(188f, 298f, 8.5f, ServiceKind.GAS, "Aduana Sur")
+        serviceZones += ServiceZone(192f, 290f, 8.5f, ServiceKind.GAS, "Aduana Sur")
         serviceZones += ServiceZone(218f, 310f, 9.5f, ServiceKind.BORDER_GATE, "Frontera Pedro de Alvarado")
-        signs += SignObj(188f, 320f, 90f, SignKind.CHECKPOINT)
-        signs += SignObj(250f, 320f, 90f, SignKind.STOP)
-        lamps += LampObj(210f, 300f); lamps += LampObj(242f, 300f)
+        signs += SignObj(188f, 323f, 90f, SignKind.CHECKPOINT)
+        signs += SignObj(250f, 323f, 90f, SignKind.STOP)
+        lamps += LampObj(210f, 298f); lamps += LampObj(242f, 298f)
     }
 
     private fun buildQuetzaltenango() {
@@ -655,7 +657,7 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         )
         addBuilding(
             BuildingObj(
-                id = "xela_school", x = -246f, z = 302f, w = 16f, h = 6.0f, d = 11f,
+                id = "xela_school", x = -242f, z = 302f, w = 14f, h = 6.0f, d = 10f,
                 r = 0.95f, g = 0.82f, b = 0.42f, roofR = 0.58f, roofG = 0.28f, roofB = 0.16f,
                 style = BuildingStyle.SCHOOL, displayName = "Escuela Altense"
             )
@@ -670,12 +672,12 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         serviceZones += ServiceZone(-194f, 292f, 8.5f, ServiceKind.WORKSHOP, "Quetzaltenango")
         addBuilding(
             BuildingObj(
-                id = "xela_gas", x = -256f, z = 258f, w = 11f, h = 4.8f, d = 8f,
+                id = "xela_gas", x = -256f, z = 248f, w = 11f, h = 4.8f, d = 8f,
                 r = 0.92f, g = 0.94f, b = 0.96f, roofR = 0.92f, roofG = 0.56f, roofB = 0.10f,
                 style = BuildingStyle.GAS_STATION
             )
         )
-        serviceZones += ServiceZone(-256f, 268f, 8.5f, ServiceKind.GAS, "Quetzaltenango")
+        serviceZones += ServiceZone(-256f, 260f, 8.5f, ServiceKind.GAS, "Quetzaltenango")
         signs += SignObj(-200f, 268f, 0f, SignKind.CITY_SIGN)
         lamps += LampObj(-220f, 269f); lamps += LampObj(-198f, 290f)
     }
@@ -701,12 +703,12 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         )
         addBuilding(
             BuildingObj(
-                id = "coban_gas", x = 84f, z = -236f, w = 11f, h = 4.8f, d = 8f,
+                id = "coban_gas", x = 76f, z = -232f, w = 11f, h = 4.8f, d = 8f,
                 r = 0.92f, g = 0.94f, b = 0.96f, roofR = 0.92f, roofG = 0.56f, roofB = 0.10f,
                 style = BuildingStyle.GAS_STATION
             )
         )
-        serviceZones += ServiceZone(84f, -246f, 8.5f, ServiceKind.GAS, "Cobán")
+        serviceZones += ServiceZone(76f, -242f, 8.5f, ServiceKind.GAS, "Cobán")
         addBuilding(
             BuildingObj(
                 id = "coban_work", x = 136f, z = -236f, w = 14f, h = 5.8f, d = 11f,
@@ -716,7 +718,7 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         )
         serviceZones += ServiceZone(124f, -242f, 8.5f, ServiceKind.WORKSHOP, "Cobán")
         signs += SignObj(122f, -246f, 0f, SignKind.CITY_SIGN)
-        lamps += LampObj(96f, -248f); lamps += LampObj(126f, -271f)
+        lamps += LampObj(88f, -246f); lamps += LampObj(126f, -271f)
     }
 
     private fun buildHuehuetenango() {
@@ -799,12 +801,12 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         )
         addBuilding(
             BuildingObj(
-                id = "reu_gas", x = -296f, z = 414f, w = 11f, h = 4.8f, d = 8f,
+                id = "reu_gas", x = -290f, z = 408f, w = 11f, h = 4.8f, d = 8f,
                 r = 0.92f, g = 0.94f, b = 0.96f, roofR = 0.92f, roofG = 0.56f, roofB = 0.10f,
                 style = BuildingStyle.GAS_STATION
             )
         )
-        serviceZones += ServiceZone(-296f, 424f, 8.5f, ServiceKind.GAS, "Retalhuleu")
+        serviceZones += ServiceZone(-290f, 418f, 8.5f, ServiceKind.GAS, "Retalhuleu")
         addBuilding(
             BuildingObj(
                 id = "reu_market", x = -294f, z = 468f, w = 14f, h = 5.4f, d = 10f,
@@ -812,30 +814,29 @@ class GuatemalaWorld(val cities: List<CityDef>) {
                 style = BuildingStyle.MARKET
             )
         )
-        signs += SignObj(-308f, 428f, 0f, SignKind.CITY_SIGN)
+        signs += SignObj(-292f, 426f, 0f, SignKind.CITY_SIGN)
         lamps += LampObj(-332f, 428f); lamps += LampObj(-306f, 452f)
     }
 
     private fun buildBusShelters() {
-        // Every shelter sits cleanly on the grass verge / sidewalk WELL CLEAR of the asphalt lane!
-        // Minimum clearance: roadHalfWidth + 5.2m away from road center AND >= 18m from intersections.
+        // Every shelter sits cleanly on the grass verge / sidewalk WELL CLEAR of ALL asphalt lanes!
         busShelters += BusShelterObj(x = 24.0f, z = 12.6f, rotYDeg = 180f, label = "Parada Terminal Central", waitOffsetX = 0f, waitOffsetZ = -1.8f)
         busShelters += BusShelterObj(x = -26.0f, z = -12.6f, rotYDeg = 0f, label = "Parada Zona 10", waitOffsetX = 0f, waitOffsetZ = 1.8f)
         // Base Central de Buses entrance stop (south grass verge across from depot gate)
         busShelters += BusShelterObj(x = 122.0f, z = 12.8f, rotYDeg = 180f, label = "Parada Base de Flota", waitOffsetX = 0f, waitOffsetZ = -1.8f)
-        // Antigua Guatemala (south grass verge of cobblestone avenue z=-40)
-        busShelters += BusShelterObj(x = -162.0f, z = -28.6f, rotYDeg = 180f, label = "Parada Arco de Antigua", waitOffsetX = 0f, waitOffsetZ = -1.8f)
+        // Antigua Guatemala (south grass verge WELL clear of diagonal highway!)
+        busShelters += BusShelterObj(x = -202.0f, z = -28.0f, rotYDeg = 180f, label = "Parada Arco de Antigua", waitOffsetX = 0f, waitOffsetZ = -1.8f)
         // Lago de Atitlán (Panajachel east verge of x=-360)
         busShelters += BusShelterObj(x = -348.2f, z = 126.0f, rotYDeg = -90f, label = "Parada Muelle Atitlán", waitOffsetX = -1.8f, waitOffsetZ = 0f)
         // Escuintla (north verge of z=240)
         busShelters += BusShelterObj(x = 46.0f, z = 228.5f, rotYDeg = 0f, label = "Parada Autopista Sur", waitOffsetX = 0f, waitOffsetZ = 1.8f)
-        // Frontera Pedro de Alvarado (north verge of z=310)
-        busShelters += BusShelterObj(x = 196.0f, z = 298.5f, rotYDeg = 0f, label = "Parada Aduana Sur", waitOffsetX = 0f, waitOffsetZ = 1.8f)
+        // Frontera Pedro de Alvarado (north verge of z=310, east of diagonal junction)
+        busShelters += BusShelterObj(x = 242.0f, z = 298.0f, rotYDeg = 0f, label = "Parada Aduana Sur", waitOffsetX = 0f, waitOffsetZ = 1.8f)
         // Quetzaltenango (Xela north verge of z=280)
         busShelters += BusShelterObj(x = -196.0f, z = 268.2f, rotYDeg = 0f, label = "Parada Occidente Xela", waitOffsetX = 0f, waitOffsetZ = 1.8f)
         // Regional cities (all >= 5.2m clear of road edge!)
         busShelters += BusShelterObj(x = 134.0f, z = -271.5f, rotYDeg = 0f, label = "Parada Cobán Centro", waitOffsetX = 0f, waitOffsetZ = 1.8f)
-        busShelters += BusShelterObj(x = -336.0f, z = -231.5f, rotYDeg = 0f, label = "Parada Huehuetenango", waitOffsetX = 0f, waitOffsetZ = 1.8f)
+        busShelters += BusShelterObj(x = -336.0f, z = -233.5f, rotYDeg = 0f, label = "Parada Huehuetenango", waitOffsetX = 0f, waitOffsetZ = 1.8f)
         busShelters += BusShelterObj(x = 404.0f, z = -51.5f, rotYDeg = 0f, label = "Parada Chiquimula", waitOffsetX = 0f, waitOffsetZ = 1.8f)
         busShelters += BusShelterObj(x = -292.0f, z = 428.5f, rotYDeg = 0f, label = "Parada Retalhuleu", waitOffsetX = 0f, waitOffsetZ = 1.8f)
 
@@ -862,56 +863,56 @@ class GuatemalaWorld(val cities: List<CityDef>) {
     }
 
     private fun buildNeighborhoodHouses() {
-        // 1. Hand-crafted vibrant suburbs & playgrounds around Capital ring
+        // 1. Hand-crafted vibrant suburbs & playgrounds around Capital ring — REAL-LIFE LARGE SCALES!
         val curated = listOf(
             // Guatemala City outer neighborhoods
-            HousePlacement(-84f, -38f, 90f, 0.85f, 1), // modern
-            HousePlacement(-84f, 24f, 90f, 0.82f, 2),  // bungalow
-            HousePlacement(-84f, 46f, 90f, 0.85f, 5),  // victorian
-            HousePlacement(84f, 26f, -90f, 0.82f, 0),  // family
-            HousePlacement(84f, 48f, -90f, 0.80f, 1),  // modern
-            HousePlacement(28f, -82f, 0f, 0.88f, 1),   // modern
-            HousePlacement(-28f, -82f, 0f, 0.82f, 5),  // victorian
-            HousePlacement(34f, 82f, 180f, 0.82f, 2),  // bungalow
-            HousePlacement(-34f, 82f, 180f, 0.80f, 15),// playground!
-            // Antigua charming cottages & villas
-            HousePlacement(-252f, -64f, 90f, 0.82f, 4), // stone cottage
-            HousePlacement(-124f, -72f, 0f, 0.80f, 10), // villa
-            HousePlacement(-162f, 30f, 180f, 0.82f, 0), // family
-            HousePlacement(-204f, 30f, 180f, 0.84f, 5), // victorian
+            HousePlacement(-84f, -38f, 90f, 1.15f, 1), // modern
+            HousePlacement(-84f, 24f, 90f, 1.12f, 2),  // bungalow
+            HousePlacement(-84f, 46f, 90f, 1.15f, 5),  // victorian
+            HousePlacement(84f, 26f, -90f, 1.14f, 0),  // family
+            HousePlacement(84f, 48f, -90f, 1.12f, 1),  // modern
+            HousePlacement(28f, -82f, 0f, 1.18f, 1),   // modern
+            HousePlacement(-28f, -82f, 0f, 1.15f, 5),  // victorian
+            HousePlacement(34f, 82f, 180f, 1.12f, 2),  // bungalow
+            HousePlacement(-34f, 82f, 180f, 0.95f, 15),// playground!
+            // Antigua charming grand cottages & villas
+            HousePlacement(-252f, -64f, 90f, 1.18f, 4), // stone cottage
+            HousePlacement(-124f, -72f, 0f, 1.05f, 10), // grand colonial villa
+            HousePlacement(-162f, 30f, 180f, 1.12f, 0), // family
+            HousePlacement(-204f, 30f, 180f, 1.14f, 5), // victorian
             // Panajachel / Lago Atitlán beach houses & A-frame cabins
-            HousePlacement(-296f, 104f, -90f, 0.84f, 3),
-            HousePlacement(-296f, 128f, -90f, 0.86f, 8),
-            HousePlacement(-296f, 152f, -90f, 0.82f, 7),
-            HousePlacement(-336f, 186f, 180f, 0.85f, 3),
+            HousePlacement(-296f, 104f, -90f, 1.16f, 3),
+            HousePlacement(-296f, 128f, -90f, 1.22f, 8),
+            HousePlacement(-296f, 152f, -90f, 1.18f, 7),
+            HousePlacement(-336f, 186f, 180f, 1.15f, 3),
             // Escuintla tropical homes
-            HousePlacement(-56f, 260f, 90f, 0.84f, 3),
-            HousePlacement(94f, 260f, -90f, 0.82f, 9),
-            HousePlacement(22f, 302f, 180f, 0.85f, 15), // playground
+            HousePlacement(-56f, 260f, 90f, 1.16f, 3),
+            HousePlacement(94f, 260f, -90f, 1.18f, 9),
+            HousePlacement(22f, 302f, 180f, 0.95f, 15), // playground
             // Quetzaltenango mountain cabins & cottages
-            HousePlacement(-292f, 304f, 90f, 0.84f, 4),
-            HousePlacement(-146f, 304f, -90f, 0.84f, 7),
-            HousePlacement(-222f, 348f, 180f, 0.85f, 5),
+            HousePlacement(-292f, 304f, 90f, 1.22f, 4),
+            HousePlacement(-146f, 304f, -90f, 1.20f, 7),
+            HousePlacement(-222f, 348f, 180f, 1.14f, 5),
             // Cobán pine cabins
-            HousePlacement(192f, -264f, -90f, 0.85f, 7),
-            HousePlacement(192f, -296f, -90f, 0.85f, 8),
-            HousePlacement(34f, -294f, 90f, 0.85f, 4),
+            HousePlacement(192f, -264f, -90f, 1.22f, 7),
+            HousePlacement(192f, -296f, -90f, 1.22f, 8),
+            HousePlacement(34f, -294f, 90f, 1.20f, 4),
             // Huehuetenango stone cottages
-            HousePlacement(-434f, -240f, 90f, 0.85f, 4),
-            HousePlacement(-434f, -206f, 90f, 0.85f, 7),
+            HousePlacement(-434f, -240f, 90f, 1.22f, 4),
+            HousePlacement(-434f, -206f, 90f, 1.22f, 7),
             // Chiquimula modern town houses
-            HousePlacement(452f, -44f, -90f, 0.85f, 1),
-            HousePlacement(452f, -12f, -90f, 0.85f, 2),
-            HousePlacement(318f, -14f, 90f, 0.85f, 6),
+            HousePlacement(452f, -44f, -90f, 1.16f, 1),
+            HousePlacement(452f, -12f, -90f, 1.14f, 2),
+            HousePlacement(318f, -14f, 90f, 1.24f, 6),
             // Retalhuleu sunny bungalows
-            HousePlacement(-396f, 444f, 90f, 0.84f, 3),
-            HousePlacement(-244f, 472f, 180f, 0.84f, 2)
+            HousePlacement(-396f, 444f, 90f, 1.16f, 3),
+            HousePlacement(-244f, 472f, 180f, 1.14f, 2)
         )
         for (h in curated) {
-            tryAddHouse(h.x, h.z, h.rotYDeg, h.scale, h.kind, minRoadClear = 9.5f)
+            tryAddHouse(h.x, h.z, h.rotYDeg, h.scale, h.kind, minRoadClear = 10.5f)
         }
 
-        // 2. Auto-populate houses along ALL highway corridors so the whole country feels lived-in!
+        // 2. Auto-populate life-size houses along ALL highway corridors so the whole country feels real!
         val rng = Random(2027)
         for (r in roads) {
             val dx = r.x2 - r.x1
@@ -927,7 +928,7 @@ class GuatemalaWorld(val cities: List<CityDef>) {
                 val bx = r.x1 + dx * t
                 val bz = r.z1 + dz * t
                 val side = if (rng.nextBoolean()) 1f else -1f
-                val dist = r.width * 0.5f + 16.5f + rng.nextFloat() * 10f
+                val dist = r.width * 0.5f + 19.0f + rng.nextFloat() * 10f
                 val hx = bx + nx * side * dist
                 val hz = bz + nz * side * dist
                 val kind = when {
@@ -937,7 +938,7 @@ class GuatemalaWorld(val cities: List<CityDef>) {
                     else -> listOf(0, 1, 2, 4, 5, 6, 9)[rng.nextInt(7)]
                 }
                 val rot = rotBase + if (side > 0f) -90f else 90f
-                tryAddHouse(hx, hz, rot, 0.72f + rng.nextFloat() * 0.16f, kind, minRoadClear = 12.0f)
+                tryAddHouse(hx, hz, rot, 1.02f + rng.nextFloat() * 0.24f, kind, minRoadClear = 13.5f)
             }
         }
     }
@@ -963,11 +964,111 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         }
     }
 
-    private fun isTooCloseToRoadOrBuilding(x: Float, z: Float, minClear: Float): Boolean {
-        for (r in roads) {
-            val d = pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2)
-            if (d < r.width * 0.5f + minClear) return true
+    private fun registerLandmarkColliders() {
+        // Solid collision boxes for all GLB landmark buildings & monuments rendered in SimRenderer
+        val landmarks = listOf(
+            // corner_cafe, family_house, villas
+            Triple(-22f to 24f, 6.2f to 6.2f, 6.0f),
+            Triple(-164f to -22f, 5.5f to 5.5f, 5.5f),
+            Triple(-164f to -56f, 6.5f to 6.5f, 6.0f),
+            Triple(-202f to -22f, 6.5f to 6.5f, 6.0f),
+            Triple(-342f to 116f, 5.5f to 5.5f, 4.0f),
+            // townhouses, apartments, supermarkets, plazas (only added if clear of asphalt!)
+            Triple(64f to 264f, 6.5f to 5.5f, 5.0f),
+            Triple(68f to -238f, 6.0f to 5.0f, 5.0f),
+            Triple(-396f to -198f, 6.0f to 5.0f, 5.0f),
+            Triple(426f to -18f, 6.0f to 5.0f, 5.0f),
+            Triple(-272f to 466f, 6.0f to 5.0f, 5.0f),
+            Triple(-28f to -28f, 7.5f to 7.5f, 5.0f),
+            Triple(28f to 28f, 7.0f to 7.0f, 5.0f),
+            Triple(-48f to -26f, 6.5f to 6.5f, 4.5f),
+            Triple(46f to -28f, 6.5f to 6.5f, 4.5f),
+            Triple(356f to -64f, 6.5f to 6.5f, 4.5f),
+            Triple(336f to -64f, 6.0f to 6.0f, 4.5f),
+            Triple(422f to -64f, 6.0f to 6.0f, 4.5f),
+            Triple(-198f to -56f, 7.0f to 6.0f, 5.0f),
+            Triple(-12f to 260f, 7.0f to 6.0f, 5.0f),
+            // Monuments
+            Triple(228f to -148f, 7.5f to 7.5f, 6.0f),
+            Triple(172f to -148f, 7.0f to 5.0f, 6.0f),
+            Triple(248f to -96f, 8.5f to 4.5f, 6.0f),
+            Triple(218f to -218f, 9.0f to 7.0f, 6.0f),
+            Triple(170f to -206f, 8.0f to 6.0f, 6.0f),
+            Triple(274f to -184f, 9.0f to 7.0f, 6.0f),
+            Triple(-116f to -148f, 6.5f to 6.5f, 6.0f),
+            Triple(212f to 198f, 14.0f to 14.0f, 6.0f),
+            Triple(168f to 166f, 8.0f to 5.0f, 6.0f),
+            Triple(248f to 112f, 7.0f to 4.5f, 6.0f),
+            Triple(286f to 152f, 8.0f to 5.0f, 6.0f),
+            // Parked trucks at border
+            Triple(218f to 324f, 3.8f to 2.2f, 4.5f),
+            Triple(244f to 324f, 3.6f to 2.2f, 4.5f),
+            // New Guatemalan Cultural Landmarks & Antigua Colonial Rows
+            Triple(-180f to -108f, 12.2f to 9.2f, 9.0f),   // Iglesia de La Merced
+            Triple(-126f to -52f, 6.8f to 6.3f, 8.0f),     // Antigua East row
+            Triple(-126f to -38f, 6.8f to 6.3f, 8.0f),
+            Triple(-126f to -24f, 6.8f to 6.3f, 8.0f),
+            Triple(-126f to -10f, 6.8f to 6.3f, 8.0f),
+            Triple(-154f to -100f, 6.8f to 5.8f, 8.0f),    // Antigua North row
+            Triple(-208f to -104f, 7.3f to 5.8f, 8.0f),
+            Triple(-224f to -104f, 6.3f to 5.8f, 8.0f),
+            Triple(-180f to 34f, 7.3f to 5.8f, 8.0f),      // Antigua South row
+            Triple(-152f to 30f, 6.8f to 5.8f, 8.0f),
+            Triple(-244f to -44f, 6.3f to 6.3f, 8.0f),     // Antigua West row
+            Triple(-244f to -28f, 6.3f to 6.3f, 8.0f),
+            Triple(-160f to -64f, 6.3f to 5.8f, 8.0f),     // Antigua inner plaza rows
+            Triple(-196f to -64f, 6.3f to 5.8f, 8.0f),
+            Triple(-202f to -14f, 6.8f to 5.8f, 8.0f),
+            Triple(-42f to -124f, 15.8f to 14.0f, 18.0f),  // Templo I del Gran Jaguar (Tikal)
+            Triple(-220f to 352f, 14.5f to 7.8f, 12.0f),   // Palacio Neoclásico Altense (Xela)
+            Triple(-382f to 92f, 6.0f to 5.5f, 9.0f),      // Lakeside Atitlán colorful homes
+            Triple(-382f to 106f, 6.0f to 5.5f, 9.0f),
+            Triple(-340f to 62f, 6.0f to 5.5f, 9.0f),
+            Triple(-296f to 138f, 6.0f to 5.5f, 9.0f),
+            // New GLB cultural assets (colonial_house, flower_shop, clock_tower, town_bandstand)
+            Triple(-244f to -62f, 6.2f to 6.2f, 10.0f),    // Antigua clock tower
+            Triple(-162f to 28f, 4.6f to 7.2f, 10.0f),     // Antigua flower shop
+            Triple(-124f to -68f, 8.0f to 11.5f, 12.0f),   // Antigua colonial_house.glb
+            Triple(-292f to 118f, 7.6f to 11.0f, 12.0f),   // Panajachel colonial_house.glb
+            Triple(-148f to 256f, 6.0f to 6.0f, 10.0f),    // Xela clock tower
+            Triple(144f to -334f, 6.2f to 6.2f, 10.0f),    // Cobán clock tower
+            Triple(146f to -236f, 7.6f to 11.0f, 12.0f),   // Cobán colonial_house.glb
+            Triple(-34f to -84f, 7.6f to 11.0f, 12.0f),    // Capital colonial_house.glb
+            Triple(-352f to 466f, 7.2f to 7.2f, 10.0f),    // Retalhuleu town bandstand
+            Triple(406f to -12f, 7.2f to 7.2f, 10.0f),     // Chiquimula town bandstand
+            // Arco de Santa Catalina flanking piers (leaves 14.4m clear roadway!)
+            Triple(-180f to -49.0f, 2.7f to 2.0f, -10.0f),
+            Triple(-180f to -31.0f, 2.7f to 2.0f, -10.0f)
+        )
+        for ((pos, size, minClear) in landmarks) {
+            if (roadClearance(pos.first, pos.second) >= minClear) {
+                colliders += BoxCollider(pos.first, pos.second, size.first, size.second)
+            }
         }
+    }
+
+    private fun sanitizeRoadProps() {
+        // Hard mathematical guarantee: zero stray lamps, signs, or trees on ANY asphalt road!
+        lamps.removeAll { roadClearance(it.x, it.z) < 2.2f }
+        signs.removeAll { roadClearance(it.x, it.z) < 2.2f }
+        trees.removeAll { roadClearance(it.x, it.z) < 4.5f }
+    }
+
+    /**
+     * Exact signed distance (in meters) from (x, z) to the nearest road asphalt edge.
+     * Negative means inside the asphalt roadway.
+     */
+    fun roadClearance(x: Float, z: Float): Float {
+        var best = Float.MAX_VALUE
+        for (r in roads) {
+            val d = pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) - r.width * 0.5f
+            if (d < best) best = d
+        }
+        return best
+    }
+
+    private fun isTooCloseToRoadOrBuilding(x: Float, z: Float, minClear: Float): Boolean {
+        if (roadClearance(x, z) < minClear) return true
         for (c in colliders) {
             if (abs(x - c.cx) < c.hw + minClear && abs(z - c.cz) < c.hd + minClear) {
                 return true

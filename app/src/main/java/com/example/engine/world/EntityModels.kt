@@ -21,7 +21,10 @@ class TrafficVehicle(
     val maxSpeed: Float,
     val r: Float,
     val g: Float,
-    val b: Float
+    val b: Float,
+    var crashed: Boolean = false,
+    var crashTimer: Float = 0f,
+    var spinVel: Float = 0f
 )
 
 enum class PassengerStage {
@@ -52,7 +55,8 @@ class PassengerActor(
 enum class PedestrianWalkState {
     ON_SIDEWALK,
     WAITING_AT_CROSSWALK,
-    CROSSING
+    CROSSING,
+    INJURED
 }
 
 class PedestrianNpc(
@@ -84,7 +88,51 @@ class PedestrianNpc(
     var crossT: Float = 0f,
     var crossSignalId: String = "",
     var crossRoadAxis: String = "EW",
-    var crossCooldown: Float = 0f
+    var crossCooldown: Float = 0f,
+    var injuredTimer: Float = 0f
+)
+
+enum class EmergencyUnitKind {
+    POLICE,
+    AMBULANCE
+}
+
+enum class EmergencyState {
+    DISPATCHING,
+    ON_SCENE,
+    RETURNING
+}
+
+class EmergencyUnit(
+    val kind: EmergencyUnitKind,
+    var x: Float,
+    var z: Float,
+    var headingRad: Float,
+    var speed: Float = 0f,
+    var state: EmergencyState = EmergencyState.DISPATCHING,
+    val spawnX: Float,
+    val spawnZ: Float,
+    var targetX: Float,
+    var targetZ: Float,
+    var responderActive: Boolean = false,
+    var responderX: Float = 0f,
+    var responderZ: Float = 0f,
+    var responderHeadingRad: Float = 0f,
+    var responderWalkPhase: Float = 0f,
+    var responderSpeed: Float = 0f
+)
+
+class AccidentEvent(
+    val id: Int,
+    val x: Float,
+    val z: Float,
+    val isPedestrian: Boolean,
+    val pedestrian: PedestrianNpc? = null,
+    val vehicle: TrafficVehicle? = null,
+    var timer: Float = 0f,
+    val sceneHoldSec: Float = 13.5f,
+    val police: EmergencyUnit,
+    val ambulance: EmergencyUnit
 )
 
 enum class TrafficLightPhase {

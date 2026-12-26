@@ -218,5 +218,7 @@ data class HudSnapshot(
     val trafficCount: Int = 0,
     val checkpointAlert: Boolean = false,
     val fps: Int = 60,
-    val signalBlinkOn: Boolean = false
+    val signalBlinkOn: Boolean = false,
+    val emergencyActive: Boolean = false,
+    val emergencyLabel: String = ""
 )

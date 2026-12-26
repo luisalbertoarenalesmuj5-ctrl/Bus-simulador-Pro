@@ -22,6 +22,7 @@ class SimAudioEngine {
     @Volatile var engineOn: Boolean = false
     @Volatile var hornOn: Boolean = false
     @Volatile var rainIntensity: Float = 0f
+    @Volatile var sirenOn: Boolean = false
 
     @Volatile private var airBrakeSamples = 0
     @Volatile private var clickSamples = 0
@@ -70,6 +71,8 @@ class SimAudioEngine {
             var subPhase = 0.0
             var hornPhase1 = 0.0
             var hornPhase2 = 0.0
+            var sirenPhase = 0.0
+            var sirenSweep = 0.0
             var noiseLP = 0.0
             val rng = Random(123)
 
@@ -107,6 +110,16 @@ class SimAudioEngine {
 
                     if (rainIntensity > 0.01f) {
                         sample += (white * 0.4 + noiseLP * 0.6) * 0.085 * rainIntensity
+                    }
+
+                    if (sirenOn) {
+                        sirenSweep += 1.0 / sampleRate
+                        val wail = sin(2.0 * PI * 0.72 * sirenSweep)
+                        val hiLo = if ((sirenSweep * 1.9).toInt() % 2 == 0) 640.0 else 860.0
+                        val sFreq = (hiLo + wail * 110.0)
+                        sirenPhase += 2.0 * PI * sFreq / sampleRate
+                        if (sirenPhase > 200 * PI) sirenPhase -= 200 * PI
+                        sample += (sin(sirenPhase) * 0.65 + sin(sirenPhase * 2.0) * 0.2) * 0.16
                     }
 
                     if (airBrakeSamples > 0) {

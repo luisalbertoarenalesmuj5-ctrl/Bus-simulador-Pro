@@ -130,6 +130,16 @@ class SimRenderer(
     private var raceCarModel: GlbModel? = null
     private var rallyCarModel: GlbModel? = null
 
+    // Newly downloaded Pro Emergency Vehicles & Rigged Responders (CC BY 4.0, vinish.dev)
+    private var ambulanceProModel: GlbModel? = null
+    private var policeCarProModel: GlbModel? = null
+
+    // Newly downloaded Colonial & Guatemalan Cultural GLBs (CC BY 4.0, vinish.dev)
+    private var colonialHouseModel: GlbModel? = null
+    private var flowerShopModel: GlbModel? = null
+    private var clockTowerModel: GlbModel? = null
+    private var townBandstandModel: GlbModel? = null
+
     // GPU-Skinned Animated Human Character GLBs (Idle / Walk / Run)
     private var driverModel: GlbSkinnedModel? = null
     private var casualWomanModel: GlbSkinnedModel? = null
@@ -139,6 +149,10 @@ class SimRenderer(
     private var businessWomanModel: GlbSkinnedModel? = null
     private var constructionWorkerModel: GlbSkinnedModel? = null
     private var runnerWomanModel: GlbSkinnedModel? = null
+    private var patrolOfficerModel: GlbSkinnedModel? = null
+    private var trafficOfficerModel: GlbSkinnedModel? = null
+    private var fireCaptainModel: GlbSkinnedModel? = null
+    private var stationFirefighterModel: GlbSkinnedModel? = null
 
     private var frameTimeSec: Float = 0f
     private var activeFogStart: Float = 60f
@@ -330,6 +344,16 @@ class SimRenderer(
         raceCarModel = GlbModel.loadFromAssets(context, "models/race_car_01.glb")
         rallyCarModel = GlbModel.loadFromAssets(context, "models/rally_car_01.glb")
 
+        // Pro Emergency Vehicles (realistic interior ambulance & pursuit police car!)
+        ambulanceProModel = GlbModel.loadFromAssets(context, "models/ambulance_pro.glb")
+        policeCarProModel = GlbModel.loadFromAssets(context, "models/police_car_pro.glb")
+
+        // Colonial & Guatemalan Cultural GLBs (Antigua, Xela, Cobán, Capital, Plazas)
+        colonialHouseModel = GlbModel.loadFromAssets(context, "models/colonial_house.glb")
+        flowerShopModel = GlbModel.loadFromAssets(context, "models/flower_shop.glb")
+        clockTowerModel = GlbModel.loadFromAssets(context, "models/clock_tower.glb")
+        townBandstandModel = GlbModel.loadFromAssets(context, "models/town_bandstand.glb")
+
         // Animated human characters (Idle / Walk / Run skeletal animations)
         driverModel = GlbSkinnedModel.loadFromAssets(context, "models/casual_man.glb")
         casualWomanModel = GlbSkinnedModel.loadFromAssets(context, "models/casual_woman.glb")
@@ -339,6 +363,10 @@ class SimRenderer(
         businessWomanModel = GlbSkinnedModel.loadFromAssets(context, "models/business_woman.glb")
         constructionWorkerModel = GlbSkinnedModel.loadFromAssets(context, "models/construction_worker.glb")
         runnerWomanModel = GlbSkinnedModel.loadFromAssets(context, "models/runner_woman.glb")
+        patrolOfficerModel = GlbSkinnedModel.loadFromAssets(context, "models/patrol_officer.glb")
+        trafficOfficerModel = GlbSkinnedModel.loadFromAssets(context, "models/traffic_officer.glb")
+        fireCaptainModel = GlbSkinnedModel.loadFromAssets(context, "models/fire_captain.glb")
+        stationFirefighterModel = GlbSkinnedModel.loadFromAssets(context, "models/station_firefighter.glb")
 
         val startId = sim.activeBusSpec?.id ?: "urbano_gt42"
         activeBusModelPath = ""
@@ -538,13 +566,8 @@ class SimRenderer(
             }
         }
 
-        // Iconic Arco de Santa Catalina spanning Antigua's cobblestone avenue (-180, -40)
-        propsMb.addBox(-180f, 4.8f, -47.2f, 5.2f, 9.6f, 3.6f, 0.96f, 0.76f, 0.18f)
-        propsMb.addBox(-180f, 4.8f, -32.8f, 5.2f, 9.6f, 3.6f, 0.96f, 0.76f, 0.18f)
-        propsMb.addBox(-180f, 9.8f, -40f, 5.2f, 3.8f, 18.0f, 0.96f, 0.78f, 0.20f)
-        propsMb.addBox(-180f, 12.1f, -40f, 3.4f, 1.8f, 4.2f, 0.98f, 0.96f, 0.88f) // Clock cupola
-        propsMb.addCone(-180f, 13.0f, -40f, 2.0f, 2.4f, 8, 0.72f, 0.30f, 0.18f)
-        bulbsMb.addBox(-177.2f, 10.6f, -40f, 0.3f, 1.4f, 1.4f, 1f, 0.95f, 0.76f) // Illuminated clock face
+        // Photo-accurate Antigua Guatemala & ALL Guatemalan Cultural Landmarks (batched, zero extra draw calls!)
+        GuatemalaArchitectureBuilder.buildAll(w, colMb, propsMb, bulbsMb)
 
         // Border checkpoint canopy at Pedro de Alvarado (220, 310)
         propsMb.addBox(220f, 5.8f, 310f, 6.2f, 0.7f, 16f, 0.12f, 0.36f, 0.54f)
@@ -699,6 +722,9 @@ class SimRenderer(
 
         // Draw AI traffic vehicles
         drawTrafficVehicles(isDark)
+
+        // Draw active accident emergency dispatches (Police + Ambulance + flashing sirens + responders!)
+        drawEmergencyAccidents(isDark)
 
         // Draw pedestrians & rural animals
         drawPedestriansAndAnimals()
@@ -1045,22 +1071,20 @@ class SimRenderer(
         val propDist = minOf(maxDist * 0.44f, 125f)
         val lampDist = minOf(maxDist * 0.58f, 185f)
 
-        // Real 3D landmark buildings (replacing primitive box footprints)
+        // Real 3D landmark buildings — REAL-LIFE LARGE PROPORTIONS!
         cornerCafeModel?.let { m ->
             if (VecMath.dist2D(-22f, 24f, camPos[0], camPos[2]) < maxDist) {
-                m.draw(worldShader, -22f, 0.02f, 24f, 180f, 0.85f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                m.draw(worldShader, -22f, 0.02f, 24f, 180f, 1.06f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
             }
         }
         familyHouseModel?.let { m ->
-            if (VecMath.dist2D(-164f, -22f, camPos[0], camPos[2]) < maxDist) {
-                m.draw(worldShader, -164f, 0.02f, -22f, 180f, 0.92f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            if (VecMath.dist2D(-164f, -20f, camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, -164f, 0.02f, -20f, 180f, 1.08f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
             }
         }
         mediterraneanVillaModel?.let { m ->
             val villas = arrayOf(
-                floatArrayOf(-164f, -56f, 0f, 0.72f),
-                floatArrayOf(-202f, -22f, 180f, 0.72f),
-                floatArrayOf(-342f, 116f, -90f, 0.68f)
+                floatArrayOf(-342f, 116f, -90f, 0.92f)
             )
             for (v in villas) {
                 if (VecMath.dist2D(v[0], v[1], camPos[0], camPos[2]) < maxDist) {
@@ -1070,186 +1094,180 @@ class SimRenderer(
         }
         townhousesModel?.let { m ->
             val blocks = arrayOf(
-                floatArrayOf(-46f, 62f, 0f, 0.92f),
-                floatArrayOf(64f, 264f, -90f, 0.92f),
-                floatArrayOf(-222f, 326f, 0f, 0.92f)
+                floatArrayOf(64f, 264f, -90f, 1.12f)
             )
             for (th in blocks) {
-                if (VecMath.dist2D(th[0], th[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(th[0], th[1]) >= 4.0f && VecMath.dist2D(th[0], th[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, th[0], 0.02f, th[1], th[2], th[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
         apartmentBlockModel?.let { m ->
             val towers = arrayOf(
-                floatArrayOf(-28f, -28f, 0f, 1.08f),
-                floatArrayOf(28f, 28f, -90f, 0.92f),
-                floatArrayOf(66f, -34f, 180f, 1.05f)
+                floatArrayOf(-28f, -28f, 0f, 1.20f),
+                floatArrayOf(28f, 28f, -90f, 1.08f)
             )
             for (tw in towers) {
-                if (VecMath.dist2D(tw[0], tw[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(tw[0], tw[1]) >= 4.0f && VecMath.dist2D(tw[0], tw[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, tw[0], 0.02f, tw[1], tw[2], tw[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
         apartmentBlock02Model?.let { m ->
             val towers2 = arrayOf(
-                floatArrayOf(-48f, -26f, 90f, 1.12f),
-                floatArrayOf(46f, -28f, 180f, 1.18f),
-                floatArrayOf(-66f, -34f, 0f, 1.15f)
+                floatArrayOf(-44f, -26f, 90f, 1.20f),
+                floatArrayOf(42f, -28f, 180f, 1.24f)
             )
             for (tw in towers2) {
-                if (VecMath.dist2D(tw[0], tw[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(tw[0], tw[1]) >= 4.0f && VecMath.dist2D(tw[0], tw[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, tw[0], 0.02f, tw[1], tw[2], tw[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
         fountainPlazaModel?.let { m ->
             val plazas = arrayOf(
-                floatArrayOf(-48f, 24f, 0f, 0.68f),
-                floatArrayOf(-150f, -78f, 0f, 0.68f),
-                floatArrayOf(-220f, 304f, 0f, 0.66f),
-                floatArrayOf(-324f, 152f, 0f, 0.62f)
+                floatArrayOf(-44f, 26f, 0f, 0.80f),
+                floatArrayOf(-220f, 304f, 0f, 0.78f),
+                floatArrayOf(-336f, 152f, 0f, 0.76f)
             )
             for (pl in plazas) {
-                if (VecMath.dist2D(pl[0], pl[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(pl[0], pl[1]) >= 4.0f && VecMath.dist2D(pl[0], pl[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, pl[0], 0.02f, pl[1], pl[2], pl[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
         supermarketModel?.let { m ->
             val markets = arrayOf(
-                floatArrayOf(-198f, -56f, 0f, 0.36f),
+                floatArrayOf(-198f, -58f, 0f, 0.36f),
                 floatArrayOf(-12f, 260f, 180f, 0.35f)
             )
             for (mk in markets) {
-                if (VecMath.dist2D(mk[0], mk[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(mk[0], mk[1]) >= 4.0f && VecMath.dist2D(mk[0], mk[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, mk[0], 0.02f, mk[1], mk[2], mk[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
         // Parked fictional security patrol vehicles at Frontera Pedro de Alvarado
         cargoTruck6x6Model?.let { m ->
-            if (VecMath.dist2D(218f, 324f, camPos[0], camPos[2]) < maxDist) {
+            if (sim.world.roadClearance(218f, 324f) >= 4.0f && VecMath.dist2D(218f, 324f, camPos[0], camPos[2]) < maxDist) {
                 drawShadowBlob(218f, 324f, 3.2f, 8.2f, -90f)
                 m.draw(worldShader, 218f, 0.02f, 324f, -90f, 0.92f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, lightsOn = isDark)
             }
         }
         mrapModel?.let { m ->
-            if (VecMath.dist2D(244f, 324f, camPos[0], camPos[2]) < maxDist) {
+            if (sim.world.roadClearance(244f, 324f) >= 4.0f && VecMath.dist2D(244f, 324f, camPos[0], camPos[2]) < maxDist) {
                 drawShadowBlob(244f, 324f, 3.2f, 7.6f, -90f)
                 m.draw(worldShader, 244f, 0.02f, 324f, -90f, 0.88f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, lightsOn = isDark)
             }
         }
 
-        // Traffic signal mast at main Ciudad de Guatemala intersection
+        // Traffic signal mast at main Ciudad de Guatemala intersection (outside asphalt!)
         trafficSignalModel?.let { m ->
-            if (VecMath.dist2D(8f, 8f, camPos[0], camPos[2]) < maxDist) {
-                m.draw(worldShader, 8.2f, 0.02f, 7.6f, -90f, 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, sirenRedOn = isDark || blinkOn)
+            if (sim.world.roadClearance(9.5f, 9.5f) >= 1.8f && VecMath.dist2D(9.5f, 9.5f, camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, 9.5f, 0.02f, 9.5f, -90f, 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, sirenRedOn = isDark || blinkOn)
             }
         }
 
-        // Street food carts beside Terminal Central GT & Antigua Plaza
+        // Street food carts strictly off-road beside terminals & plazas
         foodCartModel?.let { m ->
-            val carts = arrayOf(floatArrayOf(13.5f, -12.5f, -90f), floatArrayOf(-173f, -46f, 180f), floatArrayOf(-351f, 118f, -90f))
+            val carts = arrayOf(floatArrayOf(13.5f, -14.5f, -90f), floatArrayOf(-166f, -50f, 180f), floatArrayOf(-346f, 118f, -90f))
             for (c in carts) {
-                if (VecMath.dist2D(c[0], c[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(c[0], c[1]) >= 2.2f && VecMath.dist2D(c[0], c[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, c[0], 0.02f, c[1], c[2], 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
 
-        // Vending machines, litter bins & dumpsters around terminals, stops, markets & workshops
+        // Vending machines, litter bins & dumpsters strictly outside every road!
         vendingMachineModel?.let { m ->
             val machines = arrayOf(
-                floatArrayOf(12.5f, -14.2f, 0f),
-                floatArrayOf(25.2f, 230.2f, 0f),
-                floatArrayOf(-224.2f, 271.0f, 0f),
-                floatArrayOf(-175.8f, -31.2f, 180f)
+                floatArrayOf(12.5f, -16.2f, 0f),
+                floatArrayOf(25.2f, 226.5f, 0f),
+                floatArrayOf(-224.2f, 267.0f, 0f),
+                floatArrayOf(-168.0f, -29.0f, 180f)
             )
             for (vm in machines) {
-                if (VecMath.dist2D(vm[0], vm[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(vm[0], vm[1]) >= 2.0f && VecMath.dist2D(vm[0], vm[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, vm[0], 0.02f, vm[1], vm[2], 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
         litterBinModel?.let { m ->
             val bins = arrayOf(
-                floatArrayOf(9.0f, 8.8f),
-                floatArrayOf(-9.5f, -9.2f),
-                floatArrayOf(-169.2f, -31.5f),
-                floatArrayOf(-352.0f, 130.8f),
-                floatArrayOf(31.8f, 231.0f),
-                floatArrayOf(209.8f, 301.5f),
-                floatArrayOf(-217.2f, 271.5f)
+                floatArrayOf(10.5f, 10.5f),
+                floatArrayOf(-10.5f, -10.5f),
+                floatArrayOf(-198f, -27.5f),
+                floatArrayOf(-348f, 130.8f),
+                floatArrayOf(42f, 227.5f),
+                floatArrayOf(238f, 297.5f),
+                floatArrayOf(-202f, 267.5f)
             )
             for (bn in bins) {
-                if (VecMath.dist2D(bn[0], bn[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(bn[0], bn[1]) >= 1.8f && VecMath.dist2D(bn[0], bn[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, bn[0], 0.02f, bn[1], 0f, 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
         dumpsterModel?.let { m ->
             val dumpsters = arrayOf(
-                floatArrayOf(-29.8f, 27.5f, 90f),
-                floatArrayOf(-33.5f, 48.0f, 90f),
-                floatArrayOf(-209.5f, -56.0f, 0f),
-                floatArrayOf(53.2f, 262.0f, 90f)
+                floatArrayOf(-34f, 28f, 90f),
+                floatArrayOf(-40f, 46f, 90f),
+                floatArrayOf(-210f, -56f, 0f),
+                floatArrayOf(53.2f, 262f, 90f)
             )
             for (dp in dumpsters) {
-                if (VecMath.dist2D(dp[0], dp[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(dp[0], dp[1]) >= 2.2f && VecMath.dist2D(dp[0], dp[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, dp[0], 0.02f, dp[1], dp[2], 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
 
-        // Highway billboards along Autopista Palín-Escuintla & Capital approaches
+        // Highway billboards well clear of asphalt shoulders
         billboardModel?.let { m ->
             val boards = arrayOf(
-                floatArrayOf(15f, 92f, 0f),
-                floatArrayOf(-88f, -14f, 90f),
-                floatArrayOf(115f, 250f, 30f)
+                floatArrayOf(20f, 92f, 0f),
+                floatArrayOf(-92f, -20f, 90f),
+                floatArrayOf(115f, 244f, 30f)
             )
             for (bb in boards) {
-                if (VecMath.dist2D(bb[0], bb[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(bb[0], bb[1]) >= 3.5f && VecMath.dist2D(bb[0], bb[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, bb[0], 0.02f, bb[1], bb[2], 1.0f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
 
-        // City street fire hydrants & checkpoint road-works signs
+        // Fire hydrants strictly on sidewalks (ZERO road obstacles!)
         fireHydrantModel?.let { m ->
-            val hydrants = arrayOf(floatArrayOf(8.5f, -16f), floatArrayOf(-8.5f, 16f), floatArrayOf(-168f, -46f))
+            val hydrants = arrayOf(floatArrayOf(10.2f, -16f), floatArrayOf(-10.2f, 16f), floatArrayOf(-194f, -27.5f))
             for (fh in hydrants) {
-                if (VecMath.dist2D(fh[0], fh[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(fh[0], fh[1]) >= 1.8f && VecMath.dist2D(fh[0], fh[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, fh[0], 0.02f, fh[1], 0f, 1.25f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
+        // Checkpoints & barriers moved OFF asphalt roadway onto verge shoulders!
         roadWorksSignModel?.let { m ->
-            val signs = arrayOf(floatArrayOf(210f, 304f, 90f), floatArrayOf(26f, 233f, 0f), floatArrayOf(-146f, -34f, -90f))
+            val signs = arrayOf(floatArrayOf(212f, 299f, 90f), floatArrayOf(38f, 228f, 0f), floatArrayOf(-138f, -28f, -90f))
             for (rs in signs) {
-                if (VecMath.dist2D(rs[0], rs[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(rs[0], rs[1]) >= 2.2f && VecMath.dist2D(rs[0], rs[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, rs[0], 0.02f, rs[1], rs[2], 1.1f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
-
-        // Road barriers at Frontera Pedro de Alvarado & Escuintla checkpoint
         roadBarrierModel?.let { m ->
             val barriers = arrayOf(
-                floatArrayOf(212f, 304.5f, 0f),
-                floatArrayOf(212f, 315.5f, 0f),
-                floatArrayOf(28f, 234f, 0f)
+                floatArrayOf(214f, 299f, 0f),
+                floatArrayOf(214f, 321f, 0f),
+                floatArrayOf(36f, 229f, 0f)
             )
             for (b in barriers) {
-                if (VecMath.dist2D(b[0], b[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(b[0], b[1]) >= 2.2f && VecMath.dist2D(b[0], b[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, b[0], 0.02f, b[1], b[2], 1.2f, vpMatrix, modelMatrix, mvpMatrix, nightFactor, blinkActive = blinkOn)
                 }
             }
         }
 
-        // Real 3D Street Lights (LOD + frustum culled)
+        // Real 3D Street Lights (LOD + frustum culled + verified road clearance)
         streetLightModel?.let { m ->
             for (l in sim.world.lamps) {
                 if (!isVisible(l.x, l.z, lampDist, 10f)) continue
@@ -1257,19 +1275,19 @@ class SimRenderer(
             }
         }
 
-        // Utility poles lining highway corridors
+        // Utility poles strictly outside road shoulders
         utilityPoleModel?.let { m ->
             val poles = arrayOf(
-                floatArrayOf(10f, 68f, 0f),
-                floatArrayOf(15f, 118f, 0f),
-                floatArrayOf(22f, 178f, 0f),
-                floatArrayOf(-88f, -2f, 18f),
-                floatArrayOf(-136f, -18f, 18f),
-                floatArrayOf(108f, 248f, -26f),
-                floatArrayOf(176f, 282f, -26f)
+                floatArrayOf(13f, 68f, 0f),
+                floatArrayOf(18f, 118f, 0f),
+                floatArrayOf(26f, 178f, 0f),
+                floatArrayOf(-92f, 4f, 18f),
+                floatArrayOf(-136f, -12f, 18f),
+                floatArrayOf(110f, 240f, -26f),
+                floatArrayOf(176f, 276f, -26f)
             )
             for (p in poles) {
-                if (isVisible(p[0], p[1], lampDist, 10f)) {
+                if (sim.world.roadClearance(p[0], p[1]) >= 2.5f && isVisible(p[0], p[1], lampDist, 10f)) {
                     m.draw(worldShader, p[0], 0.02f, p[1], p[2], 0.95f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
@@ -1298,22 +1316,17 @@ class SimRenderer(
             model.draw(worldShader, t.x, 0.02f, t.z, rot, t.scale * 0.68f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
         }
 
-        // Lush bushes & flowering shrubs framing plazas, stops, colonial streets & terminal apron
+        // Lush bushes & flowering shrubs strictly outside every road!
         roundBushModel?.let { m ->
             val bushes = arrayOf(
                 floatArrayOf(-38f, 16f, 0f, 0.95f),
-                floatArrayOf(-58f, 32f, 45f, 1.05f),
-                floatArrayOf(14f, -11f, 90f, 0.8f),
-                floatArrayOf(-142f, -72f, 20f, 0.95f),
-                floatArrayOf(-160f, -66f, 140f, 0.88f),
+                floatArrayOf(18f, -15f, 90f, 0.8f),
                 floatArrayOf(-346f, 134f, 60f, 0.92f),
                 floatArrayOf(-334f, 158f, 110f, 0.95f),
-                floatArrayOf(-210f, 294f, 15f, 0.92f),
-                floatArrayOf(22f, 232f, 80f, 0.82f),
-                floatArrayOf(202f, 300f, 35f, 0.85f)
+                floatArrayOf(202f, 294f, 35f, 0.85f)
             )
             for (b in bushes) {
-                if (VecMath.dist2D(b[0], b[1], camPos[0], camPos[2]) < treeDist) {
+                if (sim.world.roadClearance(b[0], b[1]) >= 2.2f && VecMath.dist2D(b[0], b[1], camPos[0], camPos[2]) < treeDist) {
                     m.draw(worldShader, b[0], 0.02f, b[1], b[2], b[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
@@ -1321,66 +1334,57 @@ class SimRenderer(
         floweringShrubModel?.let { m ->
             val shrubs = arrayOf(
                 floatArrayOf(-38f, 32f, 25f, 0.9f),
-                floatArrayOf(-58f, 16f, 160f, 0.85f),
-                floatArrayOf(-142f, -84f, 75f, 0.95f),
-                floatArrayOf(-158f, -84f, 195f, 0.9f),
-                floatArrayOf(-172f, -26f, 10f, 0.82f),
-                floatArrayOf(-346f, 110f, 130f, 0.88f),
-                floatArrayOf(-316f, 148f, 50f, 0.9f),
-                floatArrayOf(-230f, 296f, 110f, 0.9f),
-                floatArrayOf(35f, 232f, 40f, 0.82f)
+                floatArrayOf(-172f, -24f, 10f, 0.82f),
+                floatArrayOf(38f, 226f, 40f, 0.82f)
             )
             for (sh in shrubs) {
-                if (VecMath.dist2D(sh[0], sh[1], camPos[0], camPos[2]) < treeDist) {
+                if (sim.world.roadClearance(sh[0], sh[1]) >= 2.2f && VecMath.dist2D(sh[0], sh[1], camPos[0], camPos[2]) < treeDist) {
                     m.draw(worldShader, sh[0], 0.02f, sh[1], sh[2], sh[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
-        // Extra GLB landmarks in the 4 new regional cities (Cobán, Huehuetenango, Chiquimula, Retalhuleu)
+        // Extra GLB landmarks in the 4 regional cities (Cobán, Huehuetenango, Chiquimula, Retalhuleu)
         apartmentBlockModel?.let { m ->
             val eastTowers = arrayOf(floatArrayOf(356f, -64f, 0f, 1.0f), floatArrayOf(336f, -64f, 90f, 0.92f))
             for (tw in eastTowers) {
-                if (VecMath.dist2D(tw[0], tw[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(tw[0], tw[1]) >= 4.0f && VecMath.dist2D(tw[0], tw[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, tw[0], 0.02f, tw[1], tw[2], tw[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
         apartmentBlock02Model?.let { m ->
-            if (VecMath.dist2D(422f, -64f, camPos[0], camPos[2]) < maxDist) {
+            if (sim.world.roadClearance(422f, -64f) >= 4.0f && VecMath.dist2D(422f, -64f, camPos[0], camPos[2]) < maxDist) {
                 m.draw(worldShader, 422f, 0.02f, -64f, -90f, 1.05f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
             }
         }
         fountainPlazaModel?.let { m ->
             val newPlazas = arrayOf(
-                floatArrayOf(110f, -296f, 0f, 0.65f),   // Cobán central plaza
-                floatArrayOf(-360f, -258f, 0f, 0.62f),  // Huehuetenango plaza
-                floatArrayOf(380f, -84f, 0f, 0.65f),    // Chiquimula plaza
-                floatArrayOf(-346f, 466f, 0f, 0.62f)    // Retalhuleu plaza
+                floatArrayOf(-346f, 466f, 0f, 0.62f) // Retalhuleu plaza (off road)
             )
             for (pl in newPlazas) {
-                if (VecMath.dist2D(pl[0], pl[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(pl[0], pl[1]) >= 4.0f && VecMath.dist2D(pl[0], pl[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, pl[0], 0.02f, pl[1], pl[2], pl[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
         townhousesModel?.let { m ->
             val newBlocks = arrayOf(
-                floatArrayOf(68f, -238f, 0f, 0.9f),
-                floatArrayOf(-396f, -198f, 90f, 0.9f),
-                floatArrayOf(426f, -18f, -90f, 0.9f),
-                floatArrayOf(-272f, 466f, 0f, 0.9f)
+                floatArrayOf(68f, -238f, 0f, 1.12f),
+                floatArrayOf(-396f, -198f, 90f, 1.12f),
+                floatArrayOf(426f, -18f, -90f, 1.12f),
+                floatArrayOf(-272f, 466f, 0f, 1.12f)
             )
             for (th in newBlocks) {
-                if (VecMath.dist2D(th[0], th[1], camPos[0], camPos[2]) < maxDist) {
+                if (sim.world.roadClearance(th[0], th[1]) >= 4.0f && VecMath.dist2D(th[0], th[1], camPos[0], camPos[2]) < maxDist) {
                     m.draw(worldShader, th[0], 0.02f, th[1], th[2], th[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
                 }
             }
         }
 
-        // Populated suburban houses, cottages, cabins & playgrounds lining roads and neighborhoods
-        val houseDist = minOf(maxDist * 0.72f, 235f)
+        // Populated REAL-LIFE LARGE suburban houses, cottages, cabins & playgrounds lining roads and neighborhoods
+        val houseDist = minOf(maxDist * 0.78f, 260f)
         for (hp in sim.world.houses) {
-            if (!isVisible(hp.x, hp.z, houseDist, 16f)) continue
+            if (!isVisible(hp.x, hp.z, houseDist, 20f)) continue
             val m = when (hp.kind) {
                 0 -> familyHouseModel
                 1 -> modernHouseModel ?: familyHouseModel
@@ -1400,7 +1404,15 @@ class SimRenderer(
                 15 -> playgroundModel ?: roundBushModel
                 else -> familyHouseModel
             } ?: continue
-            m.draw(worldShader, hp.x, 0.02f, hp.z, hp.rotYDeg, hp.scale, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            // Normalize smaller house models upward so EVERY home looks life-size beside an 11m bus!
+            val sizeBoost = when (hp.kind) {
+                6 -> 1.55f // tiny_house
+                4 -> 1.24f // stone_cottage
+                7, 8 -> 1.18f // log/a-frame cabins
+                9 -> 1.28f // container_home
+                else -> 1.0f
+            }
+            m.draw(worldShader, hp.x, 0.02f, hp.z, hp.rotYDeg, hp.scale * sizeBoost, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
         }
 
         drawCulturalLandmarks(maxDist, nightFactor)
@@ -1409,21 +1421,59 @@ class SimRenderer(
     private fun drawCulturalLandmarks(maxDist: Float, nightFactor: Float) {
         val farDist = maxDist * 1.9f
 
-        // --- GUATEMALA / AMÉRICAS (Colonial, Maya/Andean, Atitlán, Caribe) ---
+        // --- GUATEMALA / AMÉRICAS (Antigua Colonial, Atitlán, Xela, Cobán, Capital, Caribe) ---
+        colonialHouseModel?.let { m ->
+            val items = arrayOf(
+                floatArrayOf(-124f, -68f, -90f, 0.92f),  // Antigua
+                floatArrayOf(-292f, 118f, -90f, 0.88f),  // Panajachel
+                floatArrayOf(146f, -236f, 0f, 0.90f),    // Cobán
+                floatArrayOf(-34f, -84f, 0f, 0.92f)      // Capital Centro Histórico
+            )
+            for (it in items) if (sim.world.roadClearance(it[0], it[1]) >= 8.0f && VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.02f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        flowerShopModel?.let { m ->
+            val items = arrayOf(
+                floatArrayOf(-162f, 28f, 180f, 1.18f) // Antigua floral storefront
+            )
+            for (it in items) if (sim.world.roadClearance(it[0], it[1]) >= 6.0f && VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.02f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        clockTowerModel?.let { m ->
+            val items = arrayOf(
+                floatArrayOf(-244f, -62f, 90f, 0.92f),  // Antigua West Plaza tower
+                floatArrayOf(-148f, 256f, 0f, 0.90f),   // Quetzaltenango tower
+                floatArrayOf(144f, -334f, 0f, 0.92f)    // Cobán Verapaz tower
+            )
+            for (it in items) if (sim.world.roadClearance(it[0], it[1]) >= 7.0f && VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < farDist) {
+                m.draw(worldShader, it[0], 0.02f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
+        townBandstandModel?.let { m ->
+            val items = arrayOf(
+                floatArrayOf(-352f, 466f, 0f, 0.82f),   // Retalhuleu Parque Central
+                floatArrayOf(406f, -12f, 0f, 0.82f)     // Chiquimula Parque Central
+            )
+            for (it in items) if (sim.world.roadClearance(it[0], it[1]) >= 7.0f && VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.02f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            }
+        }
         colonialArcadeModel?.let { m ->
-            val items = arrayOf(floatArrayOf(-134f, -56f, 90f, 0.62f), floatArrayOf(160f, -290f, -90f, 0.60f))
-            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
-                m.draw(worldShader, it[0], 0.45f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            val items = arrayOf(floatArrayOf(-134f, -56f, 90f, 0.85f), floatArrayOf(160f, -290f, -90f, 0.82f))
+            for (it in items) if (sim.world.roadClearance(it[0], it[1]) >= 5.0f && VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.02f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
             }
         }
         plazaBandstandModel?.let { m ->
             val items = arrayOf(
-                floatArrayOf(-198f, -76f, 0f, 0.56f),
-                floatArrayOf(-322f, -264f, 0f, 0.55f),
-                floatArrayOf(52f, 24f, 0f, 0.55f)
+                floatArrayOf(-198f, -76f, 0f, 0.78f),
+                floatArrayOf(-322f, -264f, 0f, 0.78f),
+                floatArrayOf(52f, 24f, 0f, 0.78f)
             )
-            for (it in items) if (VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
-                m.draw(worldShader, it[0], 0.45f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            for (it in items) if (sim.world.roadClearance(it[0], it[1]) >= 4.0f && VecMath.dist2D(it[0], it[1], camPos[0], camPos[2]) < maxDist) {
+                m.draw(worldShader, it[0], 0.02f, it[1], it[2], it[3], vpMatrix, modelMatrix, mvpMatrix, nightFactor)
             }
         }
         paperBannersModel?.let { m ->
@@ -2099,6 +2149,89 @@ class SimRenderer(
                     val rCol = if (sirenFlash) floatArrayOf(1f, 0.12f, 0.12f) else floatArrayOf(0.12f, 0.48f, 1f)
                     drawBoxTransformed(v.x, barY, v.z, 1.15f, 0.24f, 0.36f, yDeg, 0f, 0f, rCol[0], rCol[1], rCol[2], emissive = 1f)
                 }
+                // Accident hazard flash + rising smoke plume when a vehicle is crashed!
+                if (v.crashed) {
+                    val puff = (frameTimeSec * 2.2f) % 1.0f
+                    drawBoxTransformed(v.x + sin(frameTimeSec * 3f) * 0.3f, 1.7f + puff * 2.8f, v.z, 0.85f + puff * 1.1f, 0.85f + puff * 0.9f, 0.85f + puff * 1.1f, frameTimeSec * 28f, 0f, 0f, 0.32f, 0.34f, 0.36f, alpha = (1f - puff) * 0.58f)
+                    if (sirenFlash) {
+                        drawBoxTransformed(v.x, 1.35f, v.z, 2.2f, 0.12f, 5.2f, yDeg, 0f, 0f, 1f, 0.62f, 0.08f, emissive = 0.95f, alpha = 0.28f)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun drawEmergencyAccidents(isDark: Boolean) {
+        if (sim.activeAccidents.isEmpty()) return
+        val sirenFlash = ((System.nanoTime() / 135_000_000L) % 2L) == 0L
+        val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else 0.22f
+        val wheelSpinDeg = frameTimeSec * 520f
+
+        for (acc in sim.activeAccidents) {
+            // Subtle pulsing red emergency beacon on the road under an injured pedestrian
+            if (acc.isPedestrian) {
+                val pAlpha = if (sirenFlash) 0.42f else 0.16f
+                drawBoxTransformed(acc.x, 0.065f, acc.z, 3.2f, 0.04f, 3.2f, 0f, 0f, 0f, 1f, 0.12f, 0.12f, emissive = 1.0f, alpha = pAlpha)
+            }
+
+            // Draw BOTH dispatched Police Car AND Ambulance!
+            val units = listOf(acc.police, acc.ambulance)
+            for (u in units) {
+                val yDeg = u.headingRad * VecMath.RAD_TO_DEG
+                val isPolice = u.kind == com.example.engine.world.EmergencyUnitKind.POLICE
+                val model = if (isPolice) {
+                    policeCarProModel ?: policeCarModel
+                } else {
+                    ambulanceProModel ?: deliveryVanModel
+                }
+                val spin = if (u.speed > 0.2f) wheelSpinDeg else 0f
+                val len = if (isPolice) 5.1f else 6.5f
+                val wid = if (isPolice) 2.2f else 2.8f
+                drawShadowBlob(u.x, u.z, wid * 1.32f, len * 1.12f, yDeg)
+                model?.draw(
+                    shader = worldShader,
+                    worldX = u.x,
+                    worldY = 0.02f,
+                    worldZ = u.z,
+                    rotYDeg = yDeg,
+                    scale = 1.0f,
+                    vpMatrix = vpMatrix,
+                    scratchModel = modelMatrix,
+                    scratchMvp = mvpMatrix,
+                    nightFactor = nightFactor,
+                    lightsOn = true,
+                    braking = u.speed < 0.8f,
+                    sirenRedOn = sirenFlash,
+                    sirenBlueOn = !sirenFlash
+                ) { nodeName, outM ->
+                    if (nodeName.startsWith("Wheel_")) {
+                        Matrix.rotateM(outM, 0, spin, 1f, 0f, 0f)
+                    }
+                }
+                // High-visibility flashing red/blue roof beacons + ground reflection halo!
+                val barY = if (isPolice) 2.08f else 3.62f
+                val rColor = if (sirenFlash) floatArrayOf(1f, 0.08f, 0.08f) else floatArrayOf(0.18f, 0.02f, 0.02f)
+                val bColor = if (!sirenFlash) floatArrayOf(0.10f, 0.45f, 1f) else floatArrayOf(0.02f, 0.08f, 0.22f)
+                drawBoxTransformed(u.x - 0.35f, barY, u.z, 0.52f, 0.20f, 0.34f, yDeg, 0f, 0f, rColor[0], rColor[1], rColor[2], emissive = 1.0f)
+                drawBoxTransformed(u.x + 0.35f, barY, u.z, 0.52f, 0.20f, 0.34f, yDeg, 0f, 0f, bColor[0], bColor[1], bColor[2], emissive = 1.0f)
+                val haloCol = if (sirenFlash) floatArrayOf(1f, 0.14f, 0.12f) else floatArrayOf(0.12f, 0.48f, 1f)
+                drawBoxTransformed(u.x, 0.08f, u.z, 6.2f, 0.05f, 7.6f, yDeg, 0f, 0f, haloCol[0], haloCol[1], haloCol[2], emissive = 0.95f, alpha = 0.18f)
+
+                // Draw responding Police Officer (patrol_officer.glb) or Paramedic (doctor.glb)!
+                if (u.responderActive) {
+                    drawHumanCharacter(
+                        x = u.responderX,
+                        z = u.responderZ,
+                        headingRad = u.responderHeadingRad,
+                        walkPhase = u.responderWalkPhase,
+                        moveSpeed = u.responderSpeed,
+                        shirtR = if (isPolice) 0.10f else 0.95f,
+                        shirtG = if (isPolice) 0.22f else 0.96f,
+                        shirtB = if (isPolice) 0.48f else 0.98f,
+                        hasCap = isPolice,
+                        variant = if (isPolice) 8 else 4
+                    )
+                }
             }
         }
     }
@@ -2107,10 +2240,10 @@ class SimRenderer(
         val nightFactor = if (sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f) 0.9f else 0.1f
         var drawnHumans = 0
         val maxHumans = when (sim.settings.graphicsQuality) {
-            com.example.data.model.GraphicsQuality.ULTRA -> 18
-            com.example.data.model.GraphicsQuality.HIGH -> 14
-            com.example.data.model.GraphicsQuality.MEDIUM -> 10
-            com.example.data.model.GraphicsQuality.LOW -> 7
+            com.example.data.model.GraphicsQuality.ULTRA -> 20
+            com.example.data.model.GraphicsQuality.HIGH -> 16
+            com.example.data.model.GraphicsQuality.MEDIUM -> 12
+            com.example.data.model.GraphicsQuality.LOW -> 8
         }
 
         // 1. PRIORITY: Real visible boarding & disembarking passengers walking onto/off the bus!
@@ -2128,30 +2261,34 @@ class SimRenderer(
             drawnHumans++
         }
 
-        // 2. Realistic sidewalk pedestrians (point-to-point walk, pauses, exact gait phase)
+        // 2. Realistic sidewalk pedestrians + injured accident pedestrians lying flat!
         for (p in sim.pedestrians) {
-            if (drawnHumans >= maxHumans) break
+            val isInjured = p.walkState == com.example.engine.world.PedestrianWalkState.INJURED
+            if (!isInjured && drawnHumans >= maxHumans) continue
             if (!isVisible(p.x, p.z, 115f, 10f)) continue
             drawHumanCharacter(
                 x = p.x, z = p.z, headingRad = p.headingRad,
-                walkPhase = p.walkPhase, moveSpeed = p.currentSpeed,
+                walkPhase = p.walkPhase, moveSpeed = if (isInjured) 0f else p.currentSpeed,
                 shirtR = p.shirtR, shirtG = p.shirtG, shirtB = p.shirtB,
                 hasCap = p.isOfficer,
-                variant = p.variant
+                variant = if (p.isOfficer) 8 else p.variant,
+                worldY = if (isInjured) 0.22f else 0.02f,
+                pitchDeg = if (isInjured) 90f else 0f
             )
             drawnHumans++
         }
 
-        // 3. Extra professional crew & commuters around Base Central de Buses & GT Plaza
+        // 3. Extra professional crew, police officers & firefighters around Base Central & GT Plaza
         if (drawnHumans < maxHumans) {
             val crew = arrayOf(
                 floatArrayOf(112f, -44f, 0.3f, 6f),   // construction_worker inspecting bays
-                floatArrayOf(148f, -44f, -0.4f, 6f),  // construction_worker near bay 5
+                floatArrayOf(148f, -44f, -0.4f, 10f), // fire_captain safety inspection
                 floatArrayOf(130f, -18f, 3.14f, 5f),  // business_woman coordinator
                 floatArrayOf(102f, -14f, 1.2f, 4f),   // doctor near entrance
                 floatArrayOf(162f, -20f, -1.6f, 2f),  // business_man supervisor
+                floatArrayOf(12f, 11f, 2.4f, 9f),     // traffic_officer at main corner sidewalk
+                floatArrayOf(-12f, -11f, 0.8f, 11f),  // station_firefighter near plaza
                 floatArrayOf(14f, -14f, 2.4f, 5f),    // business_woman Guatemala City stop
-                floatArrayOf(-12f, -10f, 0.8f, 4f),   // doctor Guatemala City plaza
                 floatArrayOf(2f, -18f, -0.5f, 7f)     // runner_woman jogging near plaza
             )
             for (c in crew) {
@@ -2207,12 +2344,13 @@ class SimRenderer(
         walkPhase: Float, moveSpeed: Float,
         shirtR: Float, shirtG: Float, shirtB: Float,
         hasCap: Boolean,
-        variant: Int = 0, // 0=casual_man, 1=casual_woman, 2=business_man, 3=soldier, 4=doctor, 5=business_woman, 6=construction_worker, 7=runner_woman
-        worldY: Float = 0.02f
+        variant: Int = 0, // 0=casual_man, 1=casual_woman, 2=business_man, 3=soldier, 4=doctor, 5=business_woman, 6=construction_worker, 7=runner_woman, 8=patrol_officer, 9=traffic_officer, 10=fire_captain, 11=station_firefighter
+        worldY: Float = 0.02f,
+        pitchDeg: Float = 0f
     ) {
         val yDeg = headingRad * VecMath.RAD_TO_DEG
         if (worldY < 0.25f) {
-            drawShadowBlob(x, z, 0.9f, 0.9f, yDeg)
+            drawShadowBlob(x, z, if (pitchDeg != 0f) 1.4f else 0.9f, if (pitchDeg != 0f) 1.8f else 0.9f, yDeg)
         }
 
         val skinned = when (variant) {
@@ -2223,10 +2361,15 @@ class SimRenderer(
             5 -> businessWomanModel
             6 -> constructionWorkerModel
             7 -> runnerWomanModel
+            8 -> patrolOfficerModel ?: soldierModel
+            9 -> trafficOfficerModel ?: patrolOfficerModel ?: soldierModel
+            10 -> fireCaptainModel ?: constructionWorkerModel
+            11 -> stationFirefighterModel ?: fireCaptainModel ?: constructionWorkerModel
             else -> driverModel
         }
         if (skinned != null) {
             val clip = when {
+                pitchDeg != 0f -> "Idle"
                 moveSpeed > 3.2f -> "Run"
                 moveSpeed > 0.28f -> "Walk"
                 else -> "Idle"
@@ -2253,7 +2396,8 @@ class SimRenderer(
                 fogColor = fogColor,
                 fogStart = activeFogStart,
                 fogEnd = activeFogEnd,
-                camPos = camPos
+                camPos = camPos,
+                pitchDeg = pitchDeg
             )
             // Restore worldShader for subsequent non-skinned GLB/mesh draw calls
             worldShader.use()

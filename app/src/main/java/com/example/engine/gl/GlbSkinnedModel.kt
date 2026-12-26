@@ -365,12 +365,14 @@ class GlbSkinnedModel private constructor(
         fogColor: FloatArray,
         fogStart: Float,
         fogEnd: Float,
-        camPos: FloatArray
+        camPos: FloatArray,
+        pitchDeg: Float = 0f
     ) {
         evaluateClip(clipName, timeSec)
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(modelMatrix, 0, worldX, worldY, worldZ)
         if (rotYDeg != 0f) Matrix.rotateM(modelMatrix, 0, rotYDeg, 0f, 1f, 0f)
+        if (pitchDeg != 0f) Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
         if (scale != 1f) Matrix.scaleM(modelMatrix, 0, scale, scale, scale)
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
 
