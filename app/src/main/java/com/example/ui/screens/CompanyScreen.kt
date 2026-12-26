@@ -42,6 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -110,7 +113,19 @@ fun CompanyScreen(
                     Text("Administra tu marca, conductores contratados y ganancias", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
             }
-            Text("Q${profile.credits}", style = MaterialTheme.typography.headlineMedium, color = HighwayAmber)
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = CockpitPanel,
+                modifier = Modifier.border(1.dp, HighwayAmber.copy(alpha = 0.55f), RoundedCornerShape(50))
+            ) {
+                Text(
+                    "Q${profile.credits}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = HighwayAmber,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
         }
 
         Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -131,11 +146,22 @@ fun CompanyScreen(
                         onValueChange = { companyInput = it },
                         label = { Text("Nombre de la empresa") },
                         singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = QuetzalCyan,
+                            unfocusedBorderColor = GlassBorder,
+                            focusedLabelColor = QuetzalCyan,
+                            cursorColor = QuetzalCyan,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
                         onClick = { onUpdateCompanyName(companyInput) },
-                        modifier = Modifier.clip(CircleShape).background(RouteEmerald)
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(RouteEmerald)
+                            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
                     ) {
                         Icon(Icons.Default.Check, contentDescription = "Guardar", tint = Color(0xFF041A0C))
                     }
@@ -188,13 +214,35 @@ fun CompanyScreen(
                     LazyColumn(modifier = Modifier.weight(0.55f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(drivers, key = { it.id }) { d ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CockpitCard).padding(horizontal = 10.dp, vertical = 7.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Brush.horizontalGradient(listOf(CockpitCard, Color(0xFF0F2030))))
+                                    .border(1.dp, RouteEmerald.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
-                                    Text(d.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                    Text("Nvl ${d.skillLevel} • ${d.tripsCompleted} viajes • Ganado Q${d.totalEarned}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(QuetzalCyan.copy(alpha = 0.22f))
+                                            .border(1.dp, QuetzalCyan, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            d.name.split(" ").take(2).mapNotNull { it.firstOrNull() }.joinToString(""),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = QuetzalCyan
+                                        )
+                                    }
+                                    Column {
+                                        Text(d.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                                        Text("Nvl ${d.skillLevel} • ${d.tripsCompleted} viajes • Ganado Q${d.totalEarned}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                    }
                                 }
                                 Button(
                                     onClick = { onCollectDriverIncome(d) },
@@ -246,12 +294,17 @@ fun CompanyScreen(
 private fun MetricBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(CockpitCard)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(CockpitCard, Color(0xFF0C1824))
+                )
+            )
+            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
             .padding(vertical = 8.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(value, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.ExtraBold)
         Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
     }
 }

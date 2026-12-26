@@ -129,19 +129,24 @@ fun GarageScreen(
 
             Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CockpitPanel)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.verticalGradient(listOf(CockpitPanel, Color(0xF0081018))))
+                    .border(1.2.dp, QuetzalCyan.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
                     .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(selected.name, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    Text(selected.name, style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Bold)
                     Surface(shape = RoundedCornerShape(6.dp), color = QuetzalCyan.copy(alpha = 0.22f)) {
                         Text(selected.category, style = MaterialTheme.typography.labelSmall, color = QuetzalCyan, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                    if (owned != null) {
+                        Surface(shape = RoundedCornerShape(6.dp), color = HighwayAmber.copy(alpha = 0.18f)) {
+                            Text("M${owned.engineLevel} • F${owned.brakeLevel}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = HighwayAmber, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                        }
                     }
                 }
                 Text(selected.description, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
@@ -229,7 +234,11 @@ fun GarageScreen(
                             containerColor = if (owned != null) QuetzalCyan else HighwayAmber,
                             contentColor = Color(0xFF061519)
                         ),
-                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("garage_action_button")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .border(1.dp, if (!isActive) Color.White.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(50))
+                            .testTag("garage_action_button")
                     ) {
                         Text(
                             text = when {
@@ -321,16 +330,19 @@ private fun GarageTab(label: String, icon: androidx.compose.ui.graphics.vector.I
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) QuetzalCyan else CockpitCard)
-            .border(1.dp, if (selected) QuetzalCyan else GlassBorder, RoundedCornerShape(12.dp))
+            .background(
+                if (selected) Brush.horizontalGradient(listOf(QuetzalCyan, Color(0xFF0EA5B7)))
+                else Brush.verticalGradient(listOf(CockpitCard, Color(0xFF0E1A26)))
+            )
+            .border(1.2.dp, if (selected) Color.White.copy(alpha = 0.65f) else GlassBorder, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = label, tint = if (selected) Color(0xFF061519) else TextSecondary, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = label, tint = if (selected) Color(0xFF041418) else TextSecondary, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) Color(0xFF061519) else TextPrimary)
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) Color(0xFF041418) else TextPrimary)
     }
 }
 
@@ -363,8 +375,8 @@ private fun UpgradeCard(title: String, desc: String, level: Int, icon: androidx.
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(CockpitCard)
-            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .background(Brush.verticalGradient(listOf(CockpitCard, Color(0xFF0D1A26))))
+            .border(1.dp, QuetzalCyan.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

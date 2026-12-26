@@ -21,7 +21,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ControlStyle
 import com.example.data.model.GraphicsQuality
@@ -143,7 +146,26 @@ fun SettingsScreen(
                     colors = SliderDefaults.colors(thumbColor = HighwayAmber, activeTrackColor = HighwayAmber)
                 )
 
-                Text("HORA DEL DÍA (${"%02d:00".format(currentTime.toInt())})", style = MaterialTheme.typography.labelLarge, color = HighwayAmber)
+                val phaseLabel = when {
+                    currentTime < 6f || currentTime >= 19.5f -> "NOCHE"
+                    currentTime < 8.5f -> "AMANECER"
+                    currentTime >= 16.5f -> "ATARDECER"
+                    else -> "DÍA"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("HORA DEL DÍA (${"%02d:00".format(currentTime.toInt())})", style = MaterialTheme.typography.labelLarge, color = HighwayAmber)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = QuetzalCyan.copy(alpha = 0.2f),
+                        modifier = Modifier.border(1.dp, QuetzalCyan.copy(alpha = 0.5f), RoundedCornerShape(50))
+                    ) {
+                        Text(phaseLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = QuetzalCyan, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                }
                 Slider(
                     value = currentTime,
                     valueRange = 0f..23.5f,
@@ -175,8 +197,11 @@ private fun OptionChip(label: String, selected: Boolean, modifier: Modifier, onC
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) QuetzalCyan else CockpitCard)
-            .border(1.dp, if (selected) QuetzalCyan else GlassBorder, RoundedCornerShape(12.dp))
+            .background(
+                if (selected) Brush.horizontalGradient(listOf(QuetzalCyan, Color(0xFF0EA5B7)))
+                else Brush.verticalGradient(listOf(CockpitCard, Color(0xFF0E1A26)))
+            )
+            .border(1.2.dp, if (selected) Color.White.copy(alpha = 0.7f) else GlassBorder, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -185,7 +210,8 @@ private fun OptionChip(label: String, selected: Boolean, modifier: Modifier, onC
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) Color(0xFF061519) else TextPrimary,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color(0xFF041418) else TextPrimary,
             maxLines = 1
         )
     }
@@ -194,11 +220,24 @@ private fun OptionChip(label: String, selected: Boolean, modifier: Modifier, onC
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(CockpitCard.copy(alpha = 0.65f))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF041418),
+                checkedTrackColor = QuetzalCyan,
+                uncheckedThumbColor = TextSecondary,
+                uncheckedTrackColor = Color(0xFF1A2838)
+            )
+        )
     }
 }

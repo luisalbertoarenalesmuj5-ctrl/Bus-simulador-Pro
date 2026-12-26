@@ -1399,7 +1399,13 @@ class SimWorldSimulation(
             val fwdX = sin(v.headingRad)
             val fwdZ = cos(v.headingRad)
             var mustStop = false
-            var slowLimit = v.maxSpeed * if (turnErr > 0.45f) 0.52f else if (turnErr > 0.22f) 0.78f else 1.0f
+            val weatherFactor = when (weather) {
+                WeatherType.STORM -> 0.62f
+                WeatherType.FOG -> 0.66f
+                WeatherType.RAIN -> 0.78f
+                else -> 1.0f
+            }
+            var slowLimit = v.maxSpeed * weatherFactor * if (turnErr > 0.45f) 0.52f else if (turnErr > 0.22f) 0.78f else 1.0f
 
             // 1. Stop for RED traffic signals right before the crosswalk stop line
             val isMostlyNS = abs(fwdZ) >= abs(fwdX)
@@ -1453,6 +1459,17 @@ class SimWorldSimulation(
                 val ahead = bdx * fwdX + bdz * fwdZ
                 val lateral = abs(bdx * -fwdZ + bdz * fwdX)
                 if (ahead in 0.5f..14.5f && lateral < 4.4f) {
+                    mustStop = true
+                }
+            }
+
+            // 4b. Yield politely when the player is walking on foot near the lane
+            if (!mustStop && playerMode == PlayerMode.ON_FOOT) {
+                val pdx = playerX - v.x
+                val pdz = playerZ - v.z
+                val ahead = pdx * fwdX + pdz * fwdZ
+                val lateral = abs(pdx * -fwdZ + pdz * fwdX)
+                if (ahead in 0.5f..15.0f && lateral < 4.6f) {
                     mustStop = true
                 }
             }

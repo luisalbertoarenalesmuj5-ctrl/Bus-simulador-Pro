@@ -2800,9 +2800,14 @@ class SimRenderer(
         drawBoxTransformed(0f, 0.6f, -2.8f, 5.8f, 1.2f, 1.2f, 0f, 0f, 0f, 0.46f, 0.30f, 0.18f)
         drawBoxTransformed(0f, 1.22f, -2.8f, 6.0f, 0.10f, 1.32f, 0f, 0f, 0f, 0.68f, 0.48f, 0.30f)
         drawBoxTransformed(0f, 1.55f, -2.8f, 1.2f, 0.55f, 0.55f, 0f, 0f, 0f, 0.12f, 0.82f, 0.76f, emissive = 0.65f)
-        // Tables & chairs
+        // Tables, stools & lush corner terracotta plants
         drawBoxTransformed(-3.4f, 0.45f, 0.6f, 1.8f, 0.9f, 1.2f, 0f, 0f, 0f, 0.60f, 0.38f, 0.22f)
         drawBoxTransformed(3.4f, 0.45f, 0.6f, 1.8f, 0.9f, 1.2f, 0f, 0f, 0f, 0.60f, 0.38f, 0.22f)
+        for (tx in floatArrayOf(-5.2f, 5.2f)) {
+            drawBoxTransformed(tx, 0.32f, -3.9f, 0.68f, 0.64f, 0.68f, 0f, 0f, 0f, 0.72f, 0.30f, 0.18f)
+            drawBoxTransformed(tx, 0.96f, -3.9f, 0.92f, 0.88f, 0.92f, 0f, 0f, 0f, 0.14f, 0.52f, 0.24f)
+            drawBoxTransformed(tx, 1.48f, -3.9f, 0.58f, 0.48f, 0.58f, 0f, 0f, 0f, 0.22f, 0.68f, 0.30f)
+        }
         // Exit mat glowing cyan
         drawBoxTransformed(0f, 0.12f, 4.3f, 2.8f, 0.08f, 1.2f, 0f, 0f, 0f, 0.10f, 0.92f, 0.82f, emissive = 0.9f, alpha = 0.65f)
 
@@ -2869,6 +2874,15 @@ class SimRenderer(
         drawBoxTransformed(0f, 0.03f, 0f, 14.6f, 0.04f, 14.6f, 0f, 0f, 0f, 0.10f, 0.14f, 0.20f)
         drawBoxTransformed(-8.2f, 0.04f, 0f, 0.35f, 0.05f, 13.5f, 0f, 0f, 0f, 0.09f, 0.85f, 0.80f, emissive = 0.90f, alpha = 0.55f)
         drawBoxTransformed(8.2f, 0.04f, 0f, 0.35f, 0.05f, 13.5f, 0f, 0f, 0f, 0.96f, 0.64f, 0.14f, emissive = 0.90f, alpha = 0.55f)
+        // Overhead studio softbox light panels & glowing showroom corner pylons
+        for (px in floatArrayOf(-8.5f, 8.5f)) {
+            for (pz in floatArrayOf(-8.5f, 8.5f)) {
+                drawBoxTransformed(px, 2.2f, pz, 0.28f, 4.4f, 0.28f, 0f, 0f, 0f, 0.18f, 0.24f, 0.32f)
+                drawBoxTransformed(px, 3.8f, pz, 0.36f, 0.65f, 0.36f, 0f, 0f, 0f, 0.14f, 0.90f, 0.86f, emissive = 0.95f)
+            }
+        }
+        drawBoxTransformed(0f, 6.2f, -3.5f, 9.5f, 0.14f, 1.4f, 0f, 0f, 0f, 0.96f, 0.98f, 1.0f, emissive = 0.95f)
+        drawBoxTransformed(0f, 6.2f, 3.5f, 9.5f, 0.14f, 1.4f, 0f, 0f, 0f, 0.96f, 0.98f, 1.0f, emissive = 0.95f)
 
         val spec = garagePreviewBus ?: sim.activeBusSpec ?: return
         drawBusModel(
