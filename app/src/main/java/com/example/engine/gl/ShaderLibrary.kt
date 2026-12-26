@@ -149,20 +149,20 @@ class WorldShaderProgram {
                 float ndh8 = ndh4 * ndh4;
                 float ndh16 = ndh8 * ndh8;
                 float ndh32 = ndh16 * ndh16;
-                float gloss = max(wet, max(uUltraQuality * 0.52, pMask));
-                float specTight = mix(ndh16, ndh32, gloss) * mix(0.20, 0.62, max(wet, pMask));
-                float specBroad = ndh8 * mix(0.09, 0.22, wet);
+                float gloss = max(wet, max(uUltraQuality * 0.58, pMask));
+                float specTight = mix(ndh16, ndh32, gloss) * mix(0.22, 0.68, max(wet, pMask));
+                float specBroad = ndh8 * mix(0.10, 0.24, wet);
                 float upMask = mix(0.36, 1.0, clamp(n.y * 0.72 + 0.28, 0.0, 1.0));
                 lit += uLightColor * (specTight + specBroad) * upMask * (1.0 - uEmissive);
 
                 // Fresnel sky reflection rim + rain puddle mirror tint
                 float fres = 1.0 - max(dot(n, viewDir), 0.0);
                 float fresnel = fres * fres * fres;
-                float rimAmt = fresnel * mix(0.11, 0.34, max(uUltraQuality * 0.68, wet));
+                float rimAmt = fresnel * mix(0.12, 0.36, max(uUltraQuality * 0.72, wet));
                 lit += uFogColor * rimAmt * hemi * (1.0 - uEmissive);
                 if (pMask > 0.01) {
-                    vec3 reflSky = mix(uFogColor * 0.85, uLightColor * 0.75 + uFogColor * 0.55, fresnel);
-                    lit = mix(lit, reflSky, pMask * (0.28 + fresnel * 0.42) * (1.0 - uEmissive));
+                    vec3 reflSky = mix(uFogColor * 0.85, uLightColor * 0.78 + uFogColor * 0.58, fresnel);
+                    lit = mix(lit, reflSky, pMask * (0.32 + fresnel * 0.46) * (1.0 - uEmissive));
                 }
 
                 // Crisp emissive boost for headlights, lanterns, illuminated clocks & traffic lights

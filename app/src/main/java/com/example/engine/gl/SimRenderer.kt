@@ -2020,10 +2020,23 @@ class SimRenderer(
                 }
             }
 
-            // Crisp white reverse lights when in reverse gear
+            // Crisp illuminated front route destination LED matrix strip
+            if (!garagePreviewMode) {
+                glbLocalGlow(0f, hgt - 0.36f, len * 0.468f, wid * 0.56f, 0.20f, 0.08f, 1.0f, 0.72f, 0.14f, 0.92f, 0.88f)
+            }
+
+            // Warm courtesy boarding step light & pavement welcome pool when door is open!
+            if (!garagePreviewMode && doorAnim > 0.12f) {
+                val doorGlow = doorAnim.coerceIn(0f, 1f)
+                glbLocalGlow(-wid * 0.50f, 1.15f, len * 0.30f, 0.16f, 0.38f, 0.95f, 1.0f, 0.90f, 0.62f, 1.0f, 0.65f * doorGlow)
+                glbLocalGlow(-wid * 0.5f - 1.15f, 0.11f, len * 0.30f, 2.4f, 0.04f, 2.6f, 1.0f, 0.88f, 0.56f, 0.92f, 0.28f * doorGlow)
+            }
+
+            // Crisp white reverse lights + soft backing asphalt illumination when in reverse gear
             if (!garagePreviewMode && sim.gear == com.example.data.model.Gear.R) {
                 glbLocalGlow(-wid * 0.24f, 0.68f, -len * 0.505f, 0.28f, 0.16f, 0.10f, 0.96f, 0.98f, 1.0f, 1.0f, 0.95f)
                 glbLocalGlow(wid * 0.24f, 0.68f, -len * 0.505f, 0.28f, 0.16f, 0.10f, 0.96f, 0.98f, 1.0f, 1.0f, 0.95f)
+                glbLocalGlow(0f, 0.12f, -len * 0.5f - 2.6f, wid * 0.95f, 0.03f, 4.4f, 0.95f, 0.98f, 1.0f, 0.88f, 0.18f)
             }
 
             // Blinking amber turn signals / hazard flashers
@@ -2221,9 +2234,10 @@ class SimRenderer(
             }
         }
 
-        // Warm interior cabin dome glow at night so seated passengers read clearly through glass!
+        // Warm interior cabin dome glow at night, rain, storm, or fog so seated passengers read clearly!
         val isDark = sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f
-        if (isDark) {
+        val needCabinGlow = isDark || sim.weather == WeatherType.STORM || sim.weather == WeatherType.RAIN || sim.weather == WeatherType.FOG
+        if (needCabinGlow) {
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, x, 0f, z)
             Matrix.rotateM(modelMatrix, 0, yDeg, 0f, 1f, 0f)
@@ -2235,7 +2249,7 @@ class SimRenderer(
             GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
             GLES20.glUniform3f(worldShader.uColorTint, 1.0f, 0.90f, 0.70f)
-            GLES20.glUniform1f(worldShader.uAlpha, 0.24f)
+            GLES20.glUniform1f(worldShader.uAlpha, if (isDark) 0.26f else 0.16f)
             GLES20.glUniform1f(worldShader.uUseTex, 0f)
             GLES20.glUniform1f(worldShader.uEmissive, 0.92f)
             unitBoxMesh.draw(worldShader)
