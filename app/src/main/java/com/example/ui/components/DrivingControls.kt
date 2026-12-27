@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CityDef
 import com.example.data.model.HudSnapshot
+import com.example.data.model.WeatherType
 import com.example.engine.world.RoadSeg
 import com.example.ui.theme.CockpitPanel
 import com.example.ui.theme.GlassBorder
@@ -457,13 +458,24 @@ fun GuatemalaMinimap(
                 return Offset(u * size.width, v * size.height)
             }
 
-            // Lake Atitlán water blot
+            // Organic Lake Atitlán oval with shoreline highlight
             val lTop = toMap(-525f, 0f)
             val lBot = toMap(-335f, 240f)
-            drawRect(
-                color = Color(0x99189AB4),
+            val lSize = Size(lBot.x - lTop.x, lBot.y - lTop.y)
+            drawOval(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xBB22D3EE), Color(0xAA0E7490)),
+                    center = Offset(lTop.x + lSize.width * 0.5f, lTop.y + lSize.height * 0.5f),
+                    radius = maxOf(lSize.width, lSize.height) * 0.65f
+                ),
                 topLeft = lTop,
-                size = Size(lBot.x - lTop.x, lBot.y - lTop.y)
+                size = lSize
+            )
+            drawOval(
+                color = Color(0x557DD3FC),
+                topLeft = lTop,
+                size = lSize,
+                style = Stroke(width = 1.4f)
             )
 
             // Base Central de Buses yard rectangle
@@ -475,13 +487,22 @@ fun GuatemalaMinimap(
                 size = Size((dBot.x - dTop.x).coerceAtLeast(6f), (dBot.y - dTop.y).coerceAtLeast(5f))
             )
 
-            // Roads
+            // Roads: dark casing pass then crisp inner fill pass
             for (r in roads) {
                 drawLine(
-                    color = if (r.isCobble) HighwayAmber.copy(alpha = 0.88f) else Color(0xFF7B93AB),
+                    color = Color(0xBB0B131E),
                     start = toMap(r.x1, r.z1),
                     end = toMap(r.x2, r.z2),
-                    strokeWidth = if (r.width >= 13f) 4.6f else 3.0f,
+                    strokeWidth = if (r.width >= 13f) 6.6f else 4.6f,
+                    cap = StrokeCap.Round
+                )
+            }
+            for (r in roads) {
+                drawLine(
+                    color = if (r.isCobble) HighwayAmber.copy(alpha = 0.90f) else Color(0xFF94A3B8),
+                    start = toMap(r.x1, r.z1),
+                    end = toMap(r.x2, r.z2),
+                    strokeWidth = if (r.width >= 13f) 4.2f else 2.6f,
                     cap = StrokeCap.Round
                 )
             }
@@ -509,14 +530,18 @@ fun GuatemalaMinimap(
                 drawCircle(color = Color.White, radius = 2.2f, center = pDst)
             }
 
-            // City pins (emerald for Base Central de Buses)
+            // City pins (emerald halo for Base Central de Buses)
             for (c in cities) {
                 val pt = toMap(c.x, c.z)
+                if (c.id == "base_buses") {
+                    drawCircle(color = RouteEmerald.copy(alpha = 0.32f), radius = 8.2f, center = pt)
+                }
                 drawCircle(
                     color = if (c.id == "base_buses") RouteEmerald else HighwayAmber,
                     radius = if (c.id == "base_buses") 4.4f else 3.2f,
                     center = pt
                 )
+                drawCircle(color = Color(0xCC06111B), radius = if (c.id == "base_buses") 4.4f else 3.2f, center = pt, style = Stroke(width = 1f))
             }
 
             // Player directional chevron with crisp cyan border
@@ -588,6 +613,17 @@ fun RearViewMirrorHud(
                 else -> Brush.verticalGradient(listOf(Color(0xFF1B5DA8), Color(0xFF7CB4E8)), 0f, horizon)
             }
             drawRect(brush = skyBrush, size = Size(size.width, horizon))
+            // Distant mountain silhouette along horizon
+            val ridge = Path().apply {
+                moveTo(0f, horizon)
+                lineTo(size.width * 0.25f, horizon - 10f)
+                lineTo(size.width * 0.52f, horizon - 4f)
+                lineTo(size.width * 0.78f, horizon - 14f)
+                lineTo(size.width, horizon - 5f)
+                lineTo(size.width, horizon)
+                close()
+            }
+            drawPath(ridge, color = if (isNight) Color(0xFF0A1424) else Color(0x662C4663))
             drawRect(
                 brush = Brush.verticalGradient(listOf(Color(0xFF1F2933), Color(0xFF2D3946)), horizon, size.height),
                 topLeft = Offset(0f, horizon),
@@ -600,6 +636,12 @@ fun RearViewMirrorHud(
                 end = Offset(laneX, size.height),
                 strokeWidth = 2.6f
             )
+            // Subtle trailing vehicle headlight glints at night
+            if (isNight) {
+                val glintX = if (isLeft) size.width * 0.42f else size.width * 0.58f
+                drawCircle(color = Color(0x99FEF08A), radius = 3.2f, center = Offset(glintX - 4f, horizon + 12f))
+                drawCircle(color = Color(0x99FEF08A), radius = 3.2f, center = Offset(glintX + 4f, horizon + 12f))
+            }
             // Bus flank silhouette on inner edge
             val flankX = if (isLeft) size.width - 10f else 0f
             drawRect(
@@ -607,6 +649,19 @@ fun RearViewMirrorHud(
                 topLeft = Offset(flankX, horizon - 12f),
                 size = Size(10f, size.height - horizon + 12f)
             )
+            // Subtle rain droplets on mirror glass during rain/storm
+            if (hud.weather == WeatherType.RAIN || hud.weather == WeatherType.STORM) {
+                val drops = listOf(
+                    Offset(size.width * 0.22f, size.height * 0.26f),
+                    Offset(size.width * 0.66f, size.height * 0.38f),
+                    Offset(size.width * 0.35f, size.height * 0.62f),
+                    Offset(size.width * 0.74f, size.height * 0.74f),
+                    Offset(size.width * 0.18f, size.height * 0.80f)
+                )
+                drops.forEach { d ->
+                    drawCircle(color = Color(0x55BAE6FD), radius = 2.4f, center = d)
+                }
+            }
             // Subtle glass diagonal specular sheen
             drawLine(
                 color = Color(0x28FFFFFF),

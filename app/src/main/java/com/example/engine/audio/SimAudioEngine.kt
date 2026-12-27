@@ -116,14 +116,19 @@ class SimAudioEngine {
                     noiseLP2 += (noiseLP - noiseLP2) * 0.08
 
                     if (engineOn) {
-                        // Rich 4-harmonic inline-6 diesel firing cycle + subtle idle chop
-                        val cyl = sin(engPhase) * 0.44 +
-                            sin(engPhase * 2.0) * 0.24 +
+                        // Subtle organic idle RPM breathing so the diesel feels alive
+                        val idleWobble = if (smoothRpm < 0.25) sin(subPhase * 0.22) * 1.6 else 0.0
+                        val wobbleStep = 2.0 * PI * idleWobble / sampleRate
+                        // Rich 5-harmonic inline-6 diesel firing cycle + subtle idle chop
+                        val cyl = sin(engPhase) * 0.42 +
+                            sin(engPhase * 2.0) * 0.23 +
                             sin(engPhase * 3.0) * 0.11 +
+                            sin(engPhase * 4.0) * 0.05 +
                             sin(subPhase) * 0.34
                         val chug = 0.76 + 0.24 * sin(subPhase * 0.5)
-                        val loadBoost = 0.14 + smoothLoad * 0.14
+                        val loadBoost = 0.14 + smoothLoad * 0.15
                         sample += (cyl * chug + noiseLP2 * 0.22 + noiseLP * 0.08) * loadBoost
+                        engPhase += wobbleStep
 
                         // Subtle diesel turbocharger spool whistle under acceleration
                         val turboGain = ((smoothRpm - 0.30) * 0.045 * (0.35 + smoothLoad * 0.65)).coerceIn(0.0, 0.042)
@@ -203,8 +208,10 @@ class SimAudioEngine {
                     }
 
                     if (doorHissSamples > 0) {
-                        val env = (doorHissSamples / 7800.0).coerceIn(0.0, 1.0)
-                        sample += (white * 0.72 + noiseLP * 0.28) * 0.13 * env
+                        val norm = (doorHissSamples / 7800.0).coerceIn(0.0, 1.0)
+                        val attack = ((1.0 - norm) * 8.0).coerceIn(0.0, 1.0)
+                        val env = norm * norm * attack
+                        sample += (white * 0.72 + noiseLP * 0.28) * 0.15 * env
                         doorHissSamples--
                     }
 
@@ -223,7 +230,11 @@ class SimAudioEngine {
 
                     if (thunderSamples > 0) {
                         val env = (thunderSamples / 28000.0).coerceIn(0.0, 1.0)
-                        sample += (noiseLP2 * 0.75 + noiseLP * 0.25) * 0.58 * env
+                        // Sharp initial crack transient followed by deep rolling rumble
+                        val crack = if (thunderSamples > 25200) {
+                            ((thunderSamples - 25200) / 2800.0) * white * 0.34
+                        } else 0.0
+                        sample += (noiseLP2 * 0.78 + noiseLP * 0.22) * 0.62 * env + crack
                         thunderSamples--
                     }
 

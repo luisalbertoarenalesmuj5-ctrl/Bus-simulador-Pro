@@ -28,7 +28,7 @@ class TextureAtlas {
         if (ext.contains("GL_EXT_texture_filter_anisotropic")) {
             val arr = FloatArray(1)
             GLES20.glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, arr, 0)
-            maxAnisotropy = arr[0].coerceIn(1f, 8f)
+            maxAnisotropy = arr[0].coerceIn(1f, 16f)
         }
         asphaltId = upload(makeAsphalt(), repeat = true)
         cobbleId = upload(makeCobble(), repeat = true)
@@ -103,17 +103,26 @@ class TextureAtlas {
         }
         p.style = Paint.Style.FILL
 
-        // Polished dark rubber tire lanes
+        // Polished dark rubber tire lanes + subtle center oil sheen
         p.color = Color.argb(58, 16, 18, 22)
         c.drawRect(78f, 0f, 152f, size.toFloat(), p)
         c.drawRect(172f, 0f, 214f, size.toFloat(), p)
         c.drawRect(298f, 0f, 340f, size.toFloat(), p)
         c.drawRect(360f, 0f, 434f, size.toFloat(), p)
+        p.color = Color.argb(26, 8, 10, 14)
+        c.drawRect(148f, 0f, 174f, size.toFloat(), p)
+        c.drawRect(338f, 0f, 364f, size.toFloat(), p)
 
-        // Reflective crisp shoulder lines with slight wear
+        // Reflective crisp shoulder lines with realistic light tire-edge weathering
         p.color = Color.rgb(228, 234, 242)
         c.drawRect(16f, 0f, 28f, size.toFloat(), p)
         c.drawRect(size - 28f, 0f, size - 16f, size.toFloat(), p)
+        p.color = Color.argb(52, 48, 52, 58)
+        for (i in 0 until 24) {
+            val wy = rng.nextInt(size).toFloat()
+            c.drawRect(15f, wy, 29f, wy + rng.nextInt(4, 12).toFloat(), p)
+            c.drawRect(size - 29f, wy, size - 15f, wy + rng.nextInt(4, 12).toFloat(), p)
+        }
         // Amber center dashed highway stripe
         p.color = Color.rgb(248, 188, 40)
         c.drawRect(size / 2f - 7f, 24f, size / 2f + 7f, 226f, p)
@@ -166,6 +175,11 @@ class TextureAtlas {
                 // Crisp sunlit stone top bevel highlight
                 p.color = Color.argb(62, 255, 248, 232)
                 c.drawRoundRect(x + 2.5f, y + 1.5f, rRect - 2.5f, y + rh * 0.34f, 4f, 4f, p)
+                // Occasional delicate moss speck in colonial basalt mortar seams
+                if (rng.nextInt(7) == 0) {
+                    p.color = Color.argb(72, 74, 108, 52)
+                    c.drawCircle(x + 1.5f, bRect + 1.2f, 2.2f, p)
+                }
             }
         }
         return bmp
@@ -200,6 +214,13 @@ class TextureAtlas {
                 else -> Color.argb(105, 224, 108, 148)
             }
             c.drawCircle(rng.nextFloat() * size, rng.nextFloat() * size, rng.nextFloat() * 2.2f + 1.0f, p)
+        }
+        // Subtle sunlit dew-tipped clover flecks for natural highland micro-depth
+        for (i in 0 until 140) {
+            p.color = Color.argb(70, 152, 204, 96)
+            val cx = rng.nextFloat() * size
+            val cy = rng.nextFloat() * size
+            c.drawCircle(cx, cy, 1.8f, p)
         }
         return bmp
     }
@@ -258,6 +279,15 @@ class TextureAtlas {
                 // Diagonal sky reflection highlight streak
                 p.color = Color.argb(if (lit) 38 else 64, 210, 238, 255)
                 c.drawRect(x0 + 4f, y0 + 2f, x0 + 28f, y1 - 4f, p)
+                // Subtle horizontal architectural blinds inside lit office windows
+                if (lit) {
+                    p.color = Color.argb(38, 124, 86, 40)
+                    var ly = y0 + 8f
+                    while (ly < y1 - 4f) {
+                        c.drawRect(x0 + 2f, ly, x1 - 2f, ly + 2f, p)
+                        ly += 7f
+                    }
+                }
                 // Dark window mullion dividers
                 p.color = Color.rgb(42, 48, 56)
                 c.drawRect((x0 + x1) * 0.5f - 2f, y0, (x0 + x1) * 0.5f + 2f, y1, p)
@@ -316,6 +346,16 @@ class TextureAtlas {
             c.drawCircle(wx + 28f, 259f, 9f, p)
             c.drawCircle(wx + 84f, 259f, 9f, p)
             p.style = Paint.Style.FILL
+            // Antigua terracotta windowsill flower box with bougainvillea blossoms
+            p.color = Color.rgb(142, 72, 46)
+            c.drawRect(wx - 4f, 338f, wx + 116f, 360f, p)
+            for (fx in 0..5) {
+                val bx = wx + 8f + fx * 19f
+                p.color = Color.rgb(38, 92, 42)
+                c.drawCircle(bx, 334f, 8f, p)
+                p.color = if (fx % 2 == 0) Color.rgb(218, 48, 118) else Color.rgb(242, 92, 146)
+                c.drawCircle(bx + 2f, 331f, 4.5f, p)
+            }
         }
         // Crisp top cornice shadow lip for authentic lime-wash depth
         p.color = Color.argb(55, 42, 32, 24)
@@ -337,6 +377,14 @@ class TextureAtlas {
                 c.drawRect(x * tile, y * tile, (x + 1) * tile, y * tile + 2f, p)
                 c.drawRect(x * tile, y * tile, x * tile + 2f, (y + 1) * tile, p)
             }
+        }
+        // Subtle warm stone travertine grain speckles
+        val rng = Random(55)
+        for (i in 0 until 1200) {
+            p.color = if (i % 2 == 0) Color.argb(26, 98, 78, 56) else Color.argb(22, 255, 246, 232)
+            val gx = rng.nextFloat() * size
+            val gy = rng.nextFloat() * size
+            c.drawRect(gx, gy, gx + 2f, gy + 2f, p)
         }
         return bmp
     }

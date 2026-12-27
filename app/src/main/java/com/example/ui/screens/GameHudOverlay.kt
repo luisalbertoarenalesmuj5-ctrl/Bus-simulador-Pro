@@ -409,20 +409,27 @@ fun GameHudOverlay(
                 Text("HORA DEL DÍA", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("06h" to 6.5f, "12h" to 12f, "17h" to 17.5f, "22h" to 22f).forEach { (lbl, h) ->
+                        val activeTime = kotlin.math.abs(hud.timeOfDay - h) < 2.2f || (h == 22f && (hud.timeOfDay >= 20f || hud.timeOfDay < 4.5f))
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF1E2D3D))
+                                .background(if (activeTime) HighwayAmber else Color(0xFF1E2D3D))
+                                .border(
+                                    width = if (activeTime) 1.5.dp else 1.dp,
+                                    color = if (activeTime) Color.White.copy(alpha = 0.72f) else GlassBorder,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
                                 .clickable { vm.setTimeOfDay(h) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = lbl,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextPrimary,
+                                color = if (activeTime) Color(0xFF1E1000) else TextPrimary,
+                                fontWeight = if (activeTime) FontWeight.Bold else FontWeight.Medium,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -493,6 +500,32 @@ fun GameHudOverlay(
                 ) {
                     Text("SIMULADOR EN PAUSA", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
                     Text(hud.nearestCityName, style = MaterialTheme.typography.bodyMedium, color = QuetzalCyan)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x880B141E))
+                            .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Q$credits", style = MaterialTheme.typography.labelMedium, color = HighwayAmber, fontWeight = FontWeight.Bold)
+                            Text("SALDO", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${(hud.fuelRatio * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = if (hud.fuelRatio < 0.25f) SignalCrimson else RouteEmerald, fontWeight = FontWeight.Bold)
+                            Text("DIÉSEL", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${hud.passengerCount}", style = MaterialTheme.typography.labelMedium, color = QuetzalCyan, fontWeight = FontWeight.Bold)
+                            Text("PASAJ.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(hud.weather.label.take(6).uppercase(), style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
+                            Text("CLIMA", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                        }
+                    }
                     Button(
                         onClick = { vm.setPaused(false) },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -876,7 +909,11 @@ private fun OnFootBottomControls(
                 modifier = Modifier
                     .size(62.dp)
                     .clip(CircleShape)
-                    .background(CockpitPanel)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xEE2B2418), Color(0xF00E1520))
+                        )
+                    )
                     .border(2.dp, HighwayAmber, CircleShape)
                     .pointerInput(Unit) {
                         detectTapGestures(
@@ -901,7 +938,12 @@ private fun OnFootBottomControls(
                     modifier = Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .background(RouteEmerald.copy(alpha = 0.9f))
+                        .background(
+                            Brush.radialGradient(
+                                listOf(RouteEmerald, Color(0xFF059669))
+                            )
+                        )
+                        .border(2.dp, Color.White.copy(alpha = 0.72f), CircleShape)
                         .clickable { vm.simulation.toggleEnterExitBus() }
                         .testTag("board_bus_button"),
                     contentAlignment = Alignment.Center

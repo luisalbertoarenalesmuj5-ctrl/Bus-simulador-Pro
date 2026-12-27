@@ -847,6 +847,12 @@ class SimRenderer(
                 }
             }
         }
+        // Subtle blue-white lightning ground reflection across the road during storm bolts
+        if (sim.lightningFlash > 0.12f && sim.weather == WeatherType.STORM) {
+            val lx = if (sim.playerMode == PlayerMode.DRIVING) sim.busX else sim.playerX
+            val lz = if (sim.playerMode == PlayerMode.DRIVING) sim.busZ else sim.playerZ
+            drawBoxTransformed(lx, 0.14f, lz, 42f, 0.02f, 42f, 0f, 0f, 0f, 0.80f, 0.88f, 1.0f, emissive = 1.0f, alpha = sim.lightningFlash * 0.16f)
+        }
     }
 
     private fun drawSkyDome() {
@@ -881,9 +887,9 @@ class SimRenderer(
         val nightTop = floatArrayOf(0.03f, 0.06f, 0.14f)
         val nightHor = floatArrayOf(0.08f, 0.12f, 0.22f)
         val dawnTop = floatArrayOf(0.20f, 0.34f, 0.62f)
-        val dawnHor = floatArrayOf(0.95f, 0.56f, 0.30f)
-        val dayTop = floatArrayOf(0.18f, 0.50f, 0.86f)
-        val dayHor = floatArrayOf(0.68f, 0.84f, 0.96f)
+        val dawnHor = floatArrayOf(0.98f, 0.58f, 0.28f)
+        val dayTop = floatArrayOf(0.14f, 0.46f, 0.84f)
+        val dayHor = floatArrayOf(0.68f, 0.85f, 0.98f)
 
         val dayFactor = VecMath.smoothstep(5.5f, 8.2f, h) * (1f - VecMath.smoothstep(16.8f, 19.6f, h))
         val golden = (VecMath.smoothstep(5.0f, 6.8f, h) * (1f - VecMath.smoothstep(6.8f, 8.8f, h))) +
@@ -891,8 +897,8 @@ class SimRenderer(
 
         VecMath.blendRgb(nightTop, dayTop, dayFactor, skyTop)
         VecMath.blendRgb(nightHor, dayHor, dayFactor, skyHorizon)
-        VecMath.blendRgb(skyTop, dawnTop, golden.coerceIn(0f, 1f) * 0.65f, skyTop)
-        VecMath.blendRgb(skyHorizon, dawnHor, golden.coerceIn(0f, 1f) * 0.85f, skyHorizon)
+        VecMath.blendRgb(skyTop, dawnTop, golden.coerceIn(0f, 1f) * 0.68f, skyTop)
+        VecMath.blendRgb(skyHorizon, dawnHor, golden.coerceIn(0f, 1f) * 0.90f, skyHorizon)
 
         // Storm / rain / fog atmospheric mood
         val weatherDim = when (sim.weather) {
@@ -1083,16 +1089,16 @@ class SimRenderer(
         drawBoxTransformed(220f, 0.12f, 304f, 1.1f, 0.24f, 1.1f, 0f, 0f, 0f, 0.16f, 0.18f, 0.22f)
         drawBoxTransformed(220f, 1.28f, 304f, 0.64f, 2.3f, 0.64f, 0f, 0f, 0f, 0.94f, 0.62f, 0.12f)
         drawBoxTransformed(220f, 0.85f, 304f, 0.68f, 0.28f, 0.68f, 0f, 0f, 0f, 0.12f, 0.14f, 0.16f)
-        // Live red/green customs approval beacon lamp on top of pedestal
-        drawBoxTransformed(
-            220f, 2.66f, 304f, 0.44f, 0.40f, 0.44f, 0f, 0f, 0f,
-            if (approved) 0.12f else 1.0f,
-            if (approved) 0.95f else 0.16f,
-            if (approved) 0.44f else 0.12f,
-            emissive = 1.0f
-        )
-        // Opposite catch post on far edge of lane
+        // Live red/green customs approval beacon lamp on top of pedestal + ground glow pool
+        val bR = if (approved) 0.12f else 1.0f
+        val bG = if (approved) 0.95f else 0.16f
+        val bB = if (approved) 0.44f else 0.12f
+        drawBoxTransformed(220f, 2.66f, 304f, 0.44f, 0.40f, 0.44f, 0f, 0f, 0f, bR, bG, bB, emissive = 1.0f)
+        drawBoxTransformed(220f, 2.66f, 304f, 0.96f, 0.86f, 0.96f, 0f, 0f, 0f, bR, bG, bB, emissive = 1.0f, alpha = 0.22f)
+        drawBoxTransformed(220f, 0.08f, 306.5f, 4.4f, 0.03f, 6.2f, 0f, 0f, 0f, bR, bG, bB, emissive = 0.8f, alpha = 0.18f)
+        // Opposite catch post on far edge of lane with hazard collar
         drawBoxTransformed(220f, 0.95f, 314.8f, 0.46f, 1.9f, 0.46f, 0f, 0f, 0f, 0.94f, 0.62f, 0.12f)
+        drawBoxTransformed(220f, 0.68f, 314.8f, 0.50f, 0.24f, 0.50f, 0f, 0f, 0f, 0.12f, 0.14f, 0.16f)
         drawBoxTransformed(220f, 1.96f, 314.8f, 0.56f, 0.18f, 0.56f, 0f, 0f, 0f, 0.16f, 0.18f, 0.22f)
 
         // Barrier boom arm with alternating red & white reflective stripes
@@ -1134,8 +1140,12 @@ class SimRenderer(
                 floatArrayOf(sig.x + corner, sig.z + corner, 0f),
                 floatArrayOf(sig.x - corner, sig.z - corner, 180f)
             )
+            val isReflective = sim.timeOfDay < 6.5f || sim.timeOfDay > 18.2f || sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM
             for (p in posts) {
                 val px = p[0]; val pz = p[1]
+                // Grounded octagonal curb collar & base flange
+                drawBoxTransformed(px, 0.16f, pz, 0.68f, 0.32f, 0.68f, 0f, 0f, 0f, 0.26f, 0.29f, 0.34f)
+                drawBoxTransformed(px, 0.44f, pz, 0.38f, 0.24f, 0.38f, 0f, 0f, 0f, 0.94f, 0.72f, 0.16f)
                 drawBoxTransformed(px, 2.8f, pz, 0.24f, 5.6f, 0.24f, 0f, 0f, 0f, 0.20f, 0.23f, 0.27f)
                 // NS facing light box
                 drawBoxTransformed(px, 5.2f, pz, 0.62f, 1.48f, 0.44f, 0f, 0f, 0f, 0.12f, 0.14f, 0.16f)
@@ -1161,6 +1171,13 @@ class SimRenderer(
                 if (ewR) drawBoxTransformed(px, 5.66f, pz, 0.72f, 0.52f, 0.56f, 0f, 0f, 0f, 1f, 0.16f, 0.12f, emissive = 1f, alpha = 0.24f)
                 if (ewY) drawBoxTransformed(px, 5.20f, pz, 0.72f, 0.52f, 0.56f, 0f, 0f, 0f, 1f, 0.78f, 0.12f, emissive = 1f, alpha = 0.24f)
                 if (ewG) drawBoxTransformed(px, 4.74f, pz, 0.72f, 0.52f, 0.56f, 0f, 0f, 0f, 0.12f, 0.96f, 0.42f, emissive = 1f, alpha = 0.24f)
+                // Soft colored wet-asphalt reflection pool at night or during rain/storm
+                if (isReflective) {
+                    val rr = if (nsR || ewR) 0.95f else if (nsY || ewY) 0.95f else 0.14f
+                    val rg = if (nsR && !ewG) 0.18f else if (nsY || ewY) 0.74f else 0.92f
+                    val rb = if (nsG || ewG) 0.38f else 0.10f
+                    drawBoxTransformed(px, 0.08f, pz, 4.6f, 0.02f, 4.6f, 0f, 0f, 0f, rr, rg, rb, emissive = 0.72f, alpha = 0.13f)
+                }
             }
         }
     }
@@ -1185,11 +1202,20 @@ class SimRenderer(
                 nightFactor = nightFactor
             )
             // Warm glowing transit shelter canopy light & pavement spill pool at dusk/night/storm
-            if (isDark || sim.weather == WeatherType.STORM || sim.weather == WeatherType.RAIN) {
-                val glowAlpha = if (isDark) 0.24f else 0.14f
-                drawBoxTransformed(s.x, 2.76f, s.z, 2.8f, 0.09f, 0.55f, s.rotYDeg, 0f, 0f, 1.0f, 0.90f, 0.66f, emissive = 0.95f, alpha = 0.78f)
+            val m = sim.activeMission
+            val isMissionStop = m != null && (
+                (!m.passengersPickedUp && VecMath.dist2D(s.x, s.z, m.originCity.x, m.originCity.z) < 60f) ||
+                    (m.passengersPickedUp && VecMath.dist2D(s.x, s.z, m.destinationCity.x, m.destinationCity.z) < 60f)
+                )
+            if (isDark || sim.weather == WeatherType.STORM || sim.weather == WeatherType.RAIN || isMissionStop) {
+                val pulse = if (isMissionStop) 0.78f + 0.22f * sin(frameTimeSec * 4.2f) else 1.0f
+                val glowAlpha = (if (isDark) 0.24f else 0.14f) * pulse
+                drawBoxTransformed(s.x, 2.76f, s.z, 2.8f, 0.09f, 0.55f, s.rotYDeg, 0f, 0f, 1.0f, 0.90f, 0.66f, emissive = 0.95f, alpha = 0.78f * pulse)
                 drawBoxTransformed(s.x, 0.06f, s.z, 6.2f, 0.02f, 4.2f, s.rotYDeg, 0f, 0f, 1.0f, 0.84f, 0.50f, emissive = 0.85f, alpha = glowAlpha)
             }
+            // Crisp cyan-emerald illuminated transit stop sign bar for clear visibility
+            val signGlow = if (isMissionStop) 0.98f else if (isDark) 0.82f else 0.45f
+            drawBoxTransformed(s.x, 2.94f, s.z, 1.6f, 0.12f, 0.12f, s.rotYDeg, 0f, 0f, 0.10f, 0.90f, 0.84f, emissive = signGlow, alpha = if (isMissionStop) 0.95f else 0.72f)
         }
     }
 
@@ -1677,16 +1703,25 @@ class SimRenderer(
         triumphalArchModel?.let { m ->
             if (VecMath.dist2D(172f, -148f, camPos[0], camPos[2]) < farDist) {
                 m.draw(worldShader, 172f, 0.30f, -148f, 0f, 0.38f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                if (nightFactor > 0.45f) {
+                    drawBoxTransformed(172f, 0.14f, -148f, 14f, 0.08f, 10f, 0f, 0f, 0f, 1.0f, 0.84f, 0.52f, emissive = 0.88f, alpha = 0.22f)
+                }
             }
         }
         brandenburgGateModel?.let { m ->
             if (VecMath.dist2D(248f, -96f, camPos[0], camPos[2]) < farDist) {
                 m.draw(worldShader, 248f, 0.32f, -96f, 90f, 0.42f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                if (nightFactor > 0.45f) {
+                    drawBoxTransformed(248f, 0.14f, -96f, 10f, 0.08f, 18f, 0f, 0f, 0f, 1.0f, 0.86f, 0.56f, emissive = 0.88f, alpha = 0.22f)
+                }
             }
         }
         acropolisTempleModel?.let { m ->
             if (VecMath.dist2D(218f, -218f, camPos[0], camPos[2]) < farDist) {
                 m.draw(worldShader, 218f, 0.34f, -218f, 12f, 0.42f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                if (nightFactor > 0.45f) {
+                    drawBoxTransformed(218f, 0.14f, -218f, 16f, 0.08f, 14f, 12f, 0f, 0f, 1.0f, 0.88f, 0.62f, emissive = 0.88f, alpha = 0.20f)
+                }
             }
         }
         romanForumModel?.let { m ->
@@ -1704,6 +1739,9 @@ class SimRenderer(
         greatWallTowerModel?.let { m ->
             if (VecMath.dist2D(-116f, -148f, camPos[0], camPos[2]) < farDist) {
                 m.draw(worldShader, -116f, 4.6f, -148f, 8f, 0.78f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                if (nightFactor > 0.45f) {
+                    drawBoxTransformed(-116f, 4.4f, -148f, 14f, 0.10f, 14f, 8f, 0f, 0f, 1.0f, 0.74f, 0.36f, emissive = 0.88f, alpha = 0.22f)
+                }
             }
         }
         cherryTreeModel?.let { m ->
@@ -1723,11 +1761,17 @@ class SimRenderer(
         greatPyramidModel?.let { m ->
             if (VecMath.dist2D(212f, 198f, camPos[0], camPos[2]) < farDist) {
                 m.draw(worldShader, 212f, 0.38f, 198f, 0f, 0.26f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                if (nightFactor > 0.45f) {
+                    drawBoxTransformed(212f, 0.14f, 198f, 28f, 0.08f, 28f, 0f, 0f, 0f, 1.0f, 0.78f, 0.34f, emissive = 0.85f, alpha = 0.20f)
+                }
             }
         }
         sphinxStatueModel?.let { m ->
             if (VecMath.dist2D(168f, 166f, camPos[0], camPos[2]) < farDist) {
                 m.draw(worldShader, 168f, 0.38f, 166f, -90f, 0.48f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                if (nightFactor > 0.45f) {
+                    drawBoxTransformed(168f, 0.14f, 166f, 14f, 0.08f, 10f, 0f, 0f, 0f, 1.0f, 0.80f, 0.38f, emissive = 0.88f, alpha = 0.22f)
+                }
             }
         }
         camelModel?.let { m ->
@@ -1780,7 +1824,20 @@ class SimRenderer(
         val activeId = sim.activeBusSpec?.id ?: "urbano_gt42"
         var loadedThisFrame = false
 
+        // Night-time floodlight pools & amber depot gate beacon for Base Central de Buses
+        if (isDark || sim.weather == WeatherType.STORM) {
+            drawBoxTransformed(116f, 0.09f, -42f, 22f, 0.03f, 22f, 0f, 0f, 0f, 1.0f, 0.90f, 0.64f, emissive = 0.85f, alpha = 0.14f)
+            drawBoxTransformed(146f, 0.09f, -42f, 22f, 0.03f, 22f, 0f, 0f, 0f, 0.82f, 0.94f, 1.0f, emissive = 0.85f, alpha = 0.14f)
+        }
+        val beaconOn = ((System.nanoTime() / 520_000_000L) % 2L) == 0L
+        if (beaconOn) {
+            drawBoxTransformed(130f, 4.8f, -12f, 0.42f, 0.42f, 0.42f, 0f, 0f, 0f, 1.0f, 0.62f, 0.10f, emissive = 1.0f, alpha = 0.95f)
+        }
+
         for (bay in sim.world.depotBays) {
+            // Subtle crisp parking bay side stripes
+            drawBoxTransformed(bay.x - 1.95f, 0.06f, bay.z, 0.12f, 0.03f, 11.4f, bay.rotYDeg, 0f, 0f, 0.96f, 0.78f, 0.22f, emissive = 0.45f, alpha = 0.55f)
+            drawBoxTransformed(bay.x + 1.95f, 0.06f, bay.z, 0.12f, 0.03f, 11.4f, bay.rotYDeg, 0f, 0f, 0.96f, 0.78f, 0.22f, emissive = 0.45f, alpha = 0.55f)
             // If this is the bus currently driven out of the depot, draw a glowing cyan reserved floor strip
             if (bay.busId == activeId && VecMath.dist2D(sim.busX, sim.busZ, bay.x, bay.z) > 10f) {
                 drawBoxTransformed(bay.x, 0.08f, bay.z, 3.6f, 0.05f, 11.2f, 0f, 0f, 0f, 0.09f, 0.92f, 0.85f, emissive = 0.72f, alpha = 0.25f)
@@ -1839,8 +1896,9 @@ class SimRenderer(
                 else -> Triple(0.95f, 0.28f, 0.28f)
             }
             drawBoxTransformed(sz.x, 0.08f, sz.z, 5.8f * pulse, 0.06f, 5.8f * pulse, 0f, 0f, 0f, r, g, b, emissive = 0.85f, alpha = 0.34f)
-            drawBoxTransformed(sz.x, 0.10f, sz.z, 3.6f, 0.06f, 3.6f, spin * 0.5f, 0f, 0f, r, g, b, emissive = 0.95f, alpha = 0.26f)
-            drawBoxTransformed(sz.x, 2.6f + sin(timeSec * 3.0f) * 0.45f, sz.z, 0.55f, 0.55f, 0.55f, spin, 45f, 45f, r, g, b, emissive = 1.0f, alpha = 0.82f)
+            drawBoxTransformed(sz.x, 0.10f, sz.z, 3.6f, 0.06f, 3.6f, spin * 0.5f, 0f, 0f, r, g, b, emissive = 0.95f, alpha = 0.28f)
+            drawBoxTransformed(sz.x, 4.6f, sz.z, 0.48f, 9.0f, 0.48f, spin * 0.4f, 0f, 0f, r, g, b, emissive = 0.88f, alpha = 0.12f)
+            drawBoxTransformed(sz.x, 2.6f + sin(timeSec * 3.0f) * 0.45f, sz.z, 0.62f, 0.62f, 0.62f, spin, 45f, 45f, r, g, b, emissive = 1.0f, alpha = 0.88f)
         }
 
         // Active mission GPS destination beacon (tall light pillar + pulsing rings + floating crystal)
@@ -2006,6 +2064,14 @@ class SimRenderer(
                     glbLocalGlow(wid * 0.36f, 0.14f, len * 0.5f + 5.5f, 1.9f, 0.04f, 11f, 1.0f, 0.95f, 0.76f, 0.95f, 0.19f)
                     glbLocalGlow(0f, 0.12f, len * 0.5f + 13.5f, 4.4f, 0.03f, 10f, 1.0f, 0.94f, 0.74f, 0.85f, 0.10f)
                 }
+                // Warm amber lower fog lamps active during fog, rain, or storm
+                if (sim.weather == WeatherType.FOG || sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM) {
+                    glbLocalGlow(-wid * 0.34f, 0.42f, len * 0.498f, 0.24f, 0.12f, 0.10f, 1.0f, 0.78f, 0.22f, 1.0f, 0.94f)
+                    glbLocalGlow(wid * 0.34f, 0.42f, len * 0.498f, 0.24f, 0.12f, 0.10f, 1.0f, 0.78f, 0.22f, 1.0f, 0.94f)
+                    if (!garagePreviewMode) {
+                        glbLocalGlow(0f, 0.13f, len * 0.5f + 3.2f, wid * 1.65f, 0.03f, 5.2f, 1.0f, 0.80f, 0.30f, 0.90f, 0.14f)
+                    }
+                }
             }
 
             // Rear red brake flares (intense when braking, dim running tailglow at night)
@@ -2039,25 +2105,31 @@ class SimRenderer(
                 glbLocalGlow(0f, 0.12f, -len * 0.5f - 2.6f, wid * 0.95f, 0.03f, 4.4f, 0.95f, 0.98f, 1.0f, 0.88f, 0.18f)
             }
 
-            // Blinking amber turn signals / hazard flashers
+            // Blinking amber turn signals / hazard flashers + curb ground reflection pools
             if (!garagePreviewMode && leftBlink) {
                 glbLocalGlow(-wid * 0.45f, 1.02f, len * 0.495f, 0.24f, 0.18f, 0.14f, 1.0f, 0.66f, 0.06f, 1.0f, 0.95f)
                 glbLocalGlow(-wid * 0.45f, 1.02f, -len * 0.502f, 0.24f, 0.18f, 0.14f, 1.0f, 0.66f, 0.06f, 1.0f, 0.95f)
+                glbLocalGlow(-wid * 0.68f, 0.11f, len * 0.42f, 1.6f, 0.03f, 2.2f, 1.0f, 0.66f, 0.06f, 0.90f, 0.18f)
+                glbLocalGlow(-wid * 0.68f, 0.11f, -len * 0.42f, 1.6f, 0.03f, 2.2f, 1.0f, 0.66f, 0.06f, 0.90f, 0.18f)
             }
             if (!garagePreviewMode && rightBlink) {
                 glbLocalGlow(wid * 0.45f, 1.02f, len * 0.495f, 0.24f, 0.18f, 0.14f, 1.0f, 0.66f, 0.06f, 1.0f, 0.95f)
                 glbLocalGlow(wid * 0.45f, 1.02f, -len * 0.502f, 0.24f, 0.18f, 0.14f, 1.0f, 0.66f, 0.06f, 1.0f, 0.95f)
+                glbLocalGlow(wid * 0.68f, 0.11f, len * 0.42f, 1.6f, 0.03f, 2.2f, 1.0f, 0.66f, 0.06f, 0.90f, 0.18f)
+                glbLocalGlow(wid * 0.68f, 0.11f, -len * 0.42f, 1.6f, 0.03f, 2.2f, 1.0f, 0.66f, 0.06f, 0.90f, 0.18f)
             }
 
-            // Subtle diesel exhaust puffs from rear-left pipe under throttle load
+            // Dynamic diesel exhaust puffs from rear-left pipe scaled to throttle load
             if (!garagePreviewMode && sim.playerMode == PlayerMode.DRIVING && sim.fuelRatio > 0.005f && sim.controls.throttle > 0.22f) {
-                val puffIntensity = (sim.controls.throttle * 0.34f).coerceIn(0.1f, 0.34f)
-                for (p in 0 until 2) {
-                    val ph = ((frameTimeSec * 2.4f + p * 0.5f) % 1.0f)
-                    val ex = x - sinH * (len * 0.52f + ph * 2.4f) - cosH * (wid * 0.32f)
-                    val ez = z - cosH * (len * 0.52f + ph * 2.4f) + sinH * (wid * 0.32f)
-                    val sz = 0.28f + ph * 0.72f
-                    drawBoxTransformed(ex, 0.42f + ph * 0.65f, ez, sz, sz * 0.7f, sz, frameTimeSec * 28f, 0f, 0f, 0.52f, 0.54f, 0.58f, emissive = 0.05f, alpha = (1f - ph) * puffIntensity)
+                val puffIntensity = (sim.controls.throttle * 0.36f).coerceIn(0.1f, 0.36f)
+                val puffCount = if (sim.controls.throttle > 0.65f) 3 else 2
+                for (p in 0 until puffCount) {
+                    val ph = ((frameTimeSec * 2.5f + p * (1f / puffCount)) % 1.0f)
+                    val ex = x - sinH * (len * 0.52f + ph * 2.8f) - cosH * (wid * 0.32f)
+                    val ez = z - cosH * (len * 0.52f + ph * 2.8f) + sinH * (wid * 0.32f)
+                    val sz = 0.28f + ph * (0.72f + sim.controls.throttle * 0.28f)
+                    val tint = 0.52f - sim.controls.throttle * 0.10f
+                    drawBoxTransformed(ex, 0.42f + ph * 0.72f, ez, sz, sz * 0.7f, sz, frameTimeSec * 28f, 0f, 0f, tint, tint + 0.02f, tint + 0.06f, emissive = 0.05f, alpha = (1f - ph) * puffIntensity)
                 }
             }
             return
@@ -2327,21 +2399,34 @@ class SimRenderer(
             unitBoxMesh.draw(worldShader)
         }
 
-        // Dashboard deck & A-pillars
+        // Dashboard deck, A-pillars & tinted upper sun-visor strip
         dashPart(0f, -0.18f, 0f, spec.width, 0.58f, 0.8f, 0f, dashR, dashG, dashB)
         dashPart(-spec.width * 0.47f, 0.72f, 0.1f, 0.14f, 1.4f, 0.14f, 0f, dashR * 0.8f, dashG * 0.8f, dashB * 0.8f)
         dashPart(spec.width * 0.47f, 0.72f, 0.1f, 0.14f, 1.4f, 0.14f, 0f, dashR * 0.8f, dashG * 0.8f, dashB * 0.8f)
-        // Glowing digital instrument screen + dynamic amber RPM strip
+        dashPart(0f, 1.32f, 0.08f, spec.width * 0.96f, 0.18f, 0.12f, 0f, 0.06f, 0.08f, 0.11f)
+        // Glowing digital instrument screen + dynamic amber RPM strip + fuel bar LED
         dashPart(-0.55f, 0.16f, -0.12f, 0.62f, 0.18f, 0.08f, 0f, 0.10f, 0.85f, 0.82f, em = 0.85f)
         val rpmColorR = if (sim.rpmRatio > 0.82f) 1.0f else if (sim.rpmRatio > 0.58f) 1.0f else 0.12f
         val rpmColorG = if (sim.rpmRatio > 0.82f) 0.18f else if (sim.rpmRatio > 0.58f) 0.72f else 0.90f
         dashPart(-0.55f, 0.27f, -0.11f, (0.52f * sim.rpmRatio.coerceIn(0.15f, 1f)), 0.04f, 0.06f, 0f, rpmColorR, rpmColorG, 0.16f, em = 0.95f)
-        // Blinking dashboard left/right turn-signal indicator LEDs
+        val lowFuel = sim.fuelRatio < 0.25f
+        dashPart(-0.55f, 0.05f, -0.11f, (0.48f * sim.fuelRatio.coerceIn(0.08f, 1f)), 0.03f, 0.06f, 0f, if (lowFuel) 1.0f else 0.12f, if (lowFuel) 0.24f else 0.92f, if (lowFuel) 0.12f else 0.44f, em = 0.92f)
+        // Center infotainment GPS tablet on dashboard
+        dashPart(0.24f, 0.22f, -0.14f, 0.48f, 0.30f, 0.05f, 0f, 0.08f, 0.10f, 0.14f)
+        dashPart(0.24f, 0.22f, -0.16f, 0.42f, 0.24f, 0.02f, 0f, 0.08f, 0.62f, 0.78f, em = 0.72f)
+        dashPart(0.24f, 0.24f, -0.175f, 0.28f, 0.03f, 0.01f, 18f, 0.16f, 0.96f, 0.62f, em = 0.95f)
+        // Blinking dashboard left/right turn-signal, headlight & low-fuel indicator LEDs
         if ((sim.leftSignal || sim.hazardsOn) && sim.signalBlinkOn) {
             dashPart(-0.80f, 0.27f, -0.11f, 0.08f, 0.05f, 0.06f, 0f, 0.12f, 0.95f, 0.42f, em = 1.0f)
         }
         if ((sim.rightSignal || sim.hazardsOn) && sim.signalBlinkOn) {
             dashPart(-0.30f, 0.27f, -0.11f, 0.08f, 0.05f, 0.06f, 0f, 0.12f, 0.95f, 0.42f, em = 1.0f)
+        }
+        if (sim.lightsOn) {
+            dashPart(-0.68f, 0.33f, -0.11f, 0.07f, 0.04f, 0.06f, 0f, 0.24f, 0.74f, 1.0f, em = 1.0f)
+        }
+        if (lowFuel && sim.signalBlinkOn) {
+            dashPart(-0.42f, 0.33f, -0.11f, 0.07f, 0.04f, 0.06f, 0f, 1.0f, 0.56f, 0.08f, em = 1.0f)
         }
         // Trim strip + steering column shaft
         dashPart(0f, 0.12f, -0.15f, spec.width * 0.92f, 0.06f, 0.06f, 0f, trimR, trimG, trimB, em = 0.25f)
@@ -2502,18 +2587,27 @@ class SimRenderer(
                 drawBoxTransformed(u.x + 0.35f, barY, u.z, 0.52f, 0.20f, 0.34f, yDeg, 0f, 0f, bColor[0], bColor[1], bColor[2], emissive = 1.0f)
                 val haloCol = if (sirenFlash) floatArrayOf(1f, 0.14f, 0.12f) else floatArrayOf(0.12f, 0.48f, 1f)
                 drawBoxTransformed(u.x, 0.08f, u.z, 7.6f, 0.04f, 9.2f, yDeg, 0f, 0f, haloCol[0], haloCol[1], haloCol[2], emissive = 0.95f, alpha = 0.21f)
-                // Headlight beam pool on responding emergency vehicle
+                // Alternating side strobe wash pools flanking the unit + rear brake glow when stopped
                 val sinU = sin(u.headingRad)
                 val cosU = cos(u.headingRad)
+                drawBoxTransformed(u.x - cosU * 3.8f, 0.075f, u.z + sinU * 3.8f, 3.8f, 0.025f, 5.4f, yDeg, 0f, 0f, rColor[0], rColor[1], rColor[2], emissive = 0.9f, alpha = if (sirenFlash) 0.19f else 0.04f)
+                drawBoxTransformed(u.x + cosU * 3.8f, 0.075f, u.z - sinU * 3.8f, 3.8f, 0.025f, 5.4f, yDeg, 0f, 0f, bColor[0], bColor[1], bColor[2], emissive = 0.9f, alpha = if (!sirenFlash) 0.19f else 0.04f)
+                if (u.speed < 0.8f) {
+                    drawBoxTransformed(u.x - sinU * (len * 0.5f + 1.2f), 0.09f, u.z - cosU * (len * 0.5f + 1.2f), wid * 1.15f, 0.03f, 2.2f, yDeg, 0f, 0f, 1.0f, 0.12f, 0.10f, emissive = 0.95f, alpha = 0.26f)
+                }
+                // Headlight beam pool on responding emergency vehicle
                 drawBoxTransformed(u.x + sinU * (len * 0.5f + 4.8f), 0.11f, u.z + cosU * (len * 0.5f + 4.8f), wid * 1.2f, 0.03f, 9.0f, yDeg, 0f, 0f, 1.0f, 0.96f, 0.80f, emissive = 0.90f, alpha = 0.16f)
-                // Orange safety cones around active emergency perimeter once responder arrives
+                // Orange safety cones + glowing road flares around active emergency perimeter once responder arrives
                 if (u.responderActive) {
+                    val flarePulse = 0.72f + 0.28f * sin(frameTimeSec * 9.5f)
                     for (side in floatArrayOf(-1f, 1f)) {
                         val cx = acc.x + side * 3.8f
                         val cz = acc.z + side * 2.8f
                         drawBoxTransformed(cx, 0.08f, cz, 0.52f, 0.10f, 0.52f, 0f, 0f, 0f, 0.14f, 0.14f, 0.16f)
                         drawBoxTransformed(cx, 0.36f, cz, 0.34f, 0.52f, 0.34f, 0f, 0f, 0f, 1.0f, 0.38f, 0.04f, emissive = 0.45f)
                         drawBoxTransformed(cx, 0.46f, cz, 0.26f, 0.10f, 0.26f, 0f, 0f, 0f, 0.96f, 0.96f, 0.96f, emissive = 0.72f)
+                        // Ground road flare next to cone
+                        drawBoxTransformed(cx + side * 0.65f, 0.09f, cz, 1.35f * flarePulse, 0.03f, 1.35f * flarePulse, 0f, 0f, 0f, 1.0f, 0.24f, 0.06f, emissive = 1.0f, alpha = 0.28f)
                     }
                 }
 
@@ -2540,9 +2634,9 @@ class SimRenderer(
         val nightFactor = if (sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f) 0.9f else 0.1f
         var drawnHumans = 0
         val maxHumans = when (sim.settings.graphicsQuality) {
-            com.example.data.model.GraphicsQuality.ULTRA -> 20
-            com.example.data.model.GraphicsQuality.HIGH -> 16
-            com.example.data.model.GraphicsQuality.MEDIUM -> 12
+            com.example.data.model.GraphicsQuality.ULTRA -> 24
+            com.example.data.model.GraphicsQuality.HIGH -> 20
+            com.example.data.model.GraphicsQuality.MEDIUM -> 14
             com.example.data.model.GraphicsQuality.LOW -> 8
         }
 
@@ -2604,6 +2698,10 @@ class SimRenderer(
                     hasCap = false,
                     variant = v
                 )
+                // Night-duty reflective vest / torch pool for emergency crew & officers
+                if (nightFactor > 0.5f && v in 8..11) {
+                    drawBoxTransformed(c[0], 0.07f, c[1], 1.65f, 0.02f, 1.65f, 0f, 0f, 0f, 0.85f, 0.95f, 0.25f, emissive = 0.7f, alpha = 0.16f)
+                }
                 drawnHumans++
             }
         }
@@ -2814,6 +2912,20 @@ class SimRenderer(
         drawBoxTransformed(0f, 0.6f, -2.8f, 5.8f, 1.2f, 1.2f, 0f, 0f, 0f, 0.46f, 0.30f, 0.18f)
         drawBoxTransformed(0f, 1.22f, -2.8f, 6.0f, 0.10f, 1.32f, 0f, 0f, 0f, 0.68f, 0.48f, 0.30f)
         drawBoxTransformed(0f, 1.55f, -2.8f, 1.2f, 0.55f, 0.55f, 0f, 0f, 0f, 0.12f, 0.82f, 0.76f, emissive = 0.65f)
+        // Framed wall signboard / route schedule board on back wall
+        drawBoxTransformed(0f, 2.85f, -4.72f, 3.8f, 1.35f, 0.10f, 0f, 0f, 0f, 0.22f, 0.16f, 0.12f)
+        drawBoxTransformed(0f, 2.85f, -4.66f, 3.45f, 1.05f, 0.06f, 0f, 0f, 0f, 0.10f, 0.56f, 0.62f, emissive = 0.52f)
+        // Warm overhead pendant lamps casting cozy floor light pools
+        for (lx in floatArrayOf(-3.2f, 0f, 3.2f)) {
+            drawBoxTransformed(lx, 4.1f, -1.6f, 0.08f, 0.8f, 0.08f, 0f, 0f, 0f, 0.18f, 0.20f, 0.22f)
+            drawBoxTransformed(lx, 3.62f, -1.6f, 0.65f, 0.22f, 0.65f, 0f, 0f, 0f, 0.98f, 0.82f, 0.48f, emissive = 0.95f)
+            drawBoxTransformed(lx, 0.11f, -1.6f, 2.8f, 0.02f, 2.8f, 0f, 0f, 0f, 1.0f, 0.86f, 0.56f, emissive = 0.65f, alpha = 0.14f)
+        }
+        // Wooden counter stools along the front edge
+        for (sx in floatArrayOf(-2.0f, -0.7f, 0.7f, 2.0f)) {
+            drawBoxTransformed(sx, 0.36f, -1.85f, 0.16f, 0.72f, 0.16f, 0f, 0f, 0f, 0.28f, 0.20f, 0.14f)
+            drawBoxTransformed(sx, 0.74f, -1.85f, 0.52f, 0.10f, 0.52f, 0f, 0f, 0f, 0.62f, 0.38f, 0.20f)
+        }
         // Tables, stools & lush corner terracotta plants
         drawBoxTransformed(-3.4f, 0.45f, 0.6f, 1.8f, 0.9f, 1.2f, 0f, 0f, 0f, 0.60f, 0.38f, 0.22f)
         drawBoxTransformed(3.4f, 0.45f, 0.6f, 1.8f, 0.9f, 1.2f, 0f, 0f, 0f, 0.60f, 0.38f, 0.22f)
@@ -2834,13 +2946,16 @@ class SimRenderer(
         val count = sim.settings.graphicsQuality.rainCount.coerceAtMost(sim.rainDrops.size)
         val bx = if (sim.playerMode == PlayerMode.DRIVING) sim.busX else sim.playerX
         val bz = if (sim.playerMode == PlayerMode.DRIVING) sim.busZ else sim.playerZ
+        val isStorm = sim.weather == WeatherType.STORM
+        val streakTilt = if (isStorm) 20f else 10f
+        val streakLenY = if (isStorm) 1.38f else 1.08f
         GLES20.glUniform1f(worldShader.uUseTex, 0f)
-        GLES20.glUniform1f(worldShader.uEmissive, 0.85f)
-        GLES20.glUniform1f(worldShader.uAlpha, 0.45f)
+        GLES20.glUniform1f(worldShader.uEmissive, if (isStorm) 0.95f else 0.85f)
+        GLES20.glUniform1f(worldShader.uAlpha, if (isStorm) 0.52f else 0.45f)
         GLES20.glUniform3f(worldShader.uColorTint, 0.78f, 0.88f, 1.0f)
         for (i in 0 until count) {
             val d = sim.rainDrops[i]
-            VecMath.buildModelMatrix(modelMatrix, bx + d.x, d.y, bz + d.z, 0f, 0f, 10f, 1f, 1f, 1f)
+            VecMath.buildModelMatrix(modelMatrix, bx + d.x, d.y, bz + d.z, 0f, 0f, streakTilt, 1f, streakLenY, 1f)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
@@ -2881,22 +2996,29 @@ class SimRenderer(
         GLES20.glUniform1f(worldShader.uUltraQuality, 1.0f)
         GLES20.glUniform1i(worldShader.uTex, 0)
 
-        // Upgraded Pro Studio Showroom Pedestal (double glowing cyan + amber accent strips + slate floor)
+        // Upgraded Pro Studio Showroom Pedestal (double glowing cyan + amber accent strips + pulsing inner ring)
+        val ringPulse = 0.72f + 0.28f * sin(frameTimeSec * 2.2f)
         drawBoxTransformed(0f, -0.30f, 0f, 28f, 0.6f, 28f, 0f, 0f, 0f, 0.07f, 0.10f, 0.15f)
         drawBoxTransformed(0f, -0.02f, 0f, 18.8f, 0.08f, 18.8f, 0f, 0f, 0f, 0.14f, 0.19f, 0.26f)
-        drawBoxTransformed(0f, 0.02f, 0f, 17.8f, 0.05f, 17.8f, 0f, 0f, 0f, 0.09f, 0.78f, 0.72f, emissive = 0.78f, alpha = 0.42f)
+        drawBoxTransformed(0f, 0.02f, 0f, 17.8f, 0.05f, 17.8f, 0f, 0f, 0f, 0.09f, 0.78f, 0.72f, emissive = 0.78f, alpha = 0.42f * ringPulse)
         drawBoxTransformed(0f, 0.03f, 0f, 14.6f, 0.04f, 14.6f, 0f, 0f, 0f, 0.10f, 0.14f, 0.20f)
         drawBoxTransformed(-8.2f, 0.04f, 0f, 0.35f, 0.05f, 13.5f, 0f, 0f, 0f, 0.09f, 0.85f, 0.80f, emissive = 0.90f, alpha = 0.55f)
         drawBoxTransformed(8.2f, 0.04f, 0f, 0.35f, 0.05f, 13.5f, 0f, 0f, 0f, 0.96f, 0.64f, 0.14f, emissive = 0.90f, alpha = 0.55f)
-        // Overhead studio softbox light panels & glowing showroom corner pylons
+        // Center soft under-chassis showroom reflection glow
+        drawBoxTransformed(0f, 0.045f, 0f, 6.2f, 0.02f, 12.6f, 0f, 0f, 0f, 0.12f, 0.84f, 0.82f, emissive = 0.75f, alpha = 0.12f * ringPulse)
+        // Overhead studio softbox light panels & glowing showroom corner pylons + base LED bollards
         for (px in floatArrayOf(-8.5f, 8.5f)) {
             for (pz in floatArrayOf(-8.5f, 8.5f)) {
                 drawBoxTransformed(px, 2.2f, pz, 0.28f, 4.4f, 0.28f, 0f, 0f, 0f, 0.18f, 0.24f, 0.32f)
                 drawBoxTransformed(px, 3.8f, pz, 0.36f, 0.65f, 0.36f, 0f, 0f, 0f, 0.14f, 0.90f, 0.86f, emissive = 0.95f)
+                drawBoxTransformed(px, 0.18f, pz, 0.56f, 0.28f, 0.56f, 0f, 0f, 0f, 0.96f, 0.68f, 0.16f, emissive = 0.82f)
             }
         }
         drawBoxTransformed(0f, 6.2f, -3.5f, 9.5f, 0.14f, 1.4f, 0f, 0f, 0f, 0.96f, 0.98f, 1.0f, emissive = 0.95f)
         drawBoxTransformed(0f, 6.2f, 3.5f, 9.5f, 0.14f, 1.4f, 0f, 0f, 0f, 0.96f, 0.98f, 1.0f, emissive = 0.95f)
+        // Subtle architectural studio perimeter wall accent strips
+        drawBoxTransformed(0f, 1.8f, -13.6f, 22f, 0.14f, 0.14f, 0f, 0f, 0f, 0.09f, 0.85f, 0.80f, emissive = 0.85f, alpha = 0.65f)
+        drawBoxTransformed(0f, 1.8f, 13.6f, 22f, 0.14f, 0.14f, 0f, 0f, 0f, 0.96f, 0.64f, 0.14f, emissive = 0.85f, alpha = 0.65f)
 
         val spec = garagePreviewBus ?: sim.activeBusSpec ?: return
         drawBusModel(

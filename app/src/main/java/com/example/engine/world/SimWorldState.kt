@@ -454,11 +454,13 @@ class SimWorldSimulation(
 
     fun toggleLights() {
         lightsOn = !lightsOn
+        audio.triggerSignalClick()
         showBanner(if (lightsOn) "Faros encendidos" else "Faros apagados")
     }
 
     fun toggleLeftSignal() {
         leftSignal = !leftSignal
+        audio.triggerSignalClick()
         if (leftSignal) {
             rightSignal = false
             hazardsOn = false
@@ -467,6 +469,7 @@ class SimWorldSimulation(
 
     fun toggleRightSignal() {
         rightSignal = !rightSignal
+        audio.triggerSignalClick()
         if (rightSignal) {
             leftSignal = false
             hazardsOn = false
@@ -475,6 +478,7 @@ class SimWorldSimulation(
 
     fun toggleHazards() {
         hazardsOn = !hazardsOn
+        audio.triggerSignalClick()
         if (hazardsOn) {
             leftSignal = false
             rightSignal = false
@@ -524,6 +528,8 @@ class SimWorldSimulation(
 
     fun toggleWipers() {
         wipersOn = !wipersOn
+        audio.triggerSignalClick()
+        showBanner(if (wipersOn) "Limpiaparabrisas encendidos" else "Limpiaparabrisas apagados")
     }
 
     fun cycleCamera() {
@@ -1538,13 +1544,15 @@ class SimWorldSimulation(
             if (p.walkState == PedestrianWalkState.CROSSING) {
                 val crossSpeed = (p.cruiseSpeed * 1.05f).coerceIn(1.7f, 2.6f)
                 val distTotal = VecMath.dist2D(p.crossStartX, p.crossStartZ, p.crossEndX, p.crossEndZ).coerceAtLeast(1f)
-                p.crossT += (crossSpeed / distTotal) * dt
+                val hornAlert = controls.hornPressed && playerMode == PlayerMode.DRIVING && VecMath.dist2D(p.x, p.z, busX, busZ) < 22f
+                val effectiveCrossSpeed = if (hornAlert) crossSpeed * 1.58f else crossSpeed
+                p.crossT += (effectiveCrossSpeed / distTotal) * dt
                 val t = p.crossT.coerceIn(0f, 1f)
                 p.x = VecMath.lerp(p.crossStartX, p.crossEndX, t)
                 p.z = VecMath.lerp(p.crossStartZ, p.crossEndZ, t)
                 p.headingRad = VecMath.headingFromDelta(p.crossEndX - p.crossStartX, p.crossEndZ - p.crossStartZ)
-                p.currentSpeed = crossSpeed
-                p.walkPhase += dt * crossSpeed * 3.85f
+                p.currentSpeed = effectiveCrossSpeed
+                p.walkPhase += dt * effectiveCrossSpeed * 3.85f
                 if (t >= 1f) {
                     p.walkState = PedestrianWalkState.ON_SIDEWALK
                     p.crossCooldown = 9f + pedRng.nextFloat() * 8f
@@ -1587,11 +1595,12 @@ class SimWorldSimulation(
                 continue
             }
 
-            // Yield gently if bus approaches close
+            // Yield gently if bus approaches close or honks nearby
             val busDist = VecMath.dist2D(p.x, p.z, busX, busZ)
-            if (busDist < 5.5f && abs(speedMs) > 0.6f) {
+            val honkedNear = controls.hornPressed && playerMode == PlayerMode.DRIVING && busDist < 18f
+            if ((busDist < 5.5f && abs(speedMs) > 0.6f) || honkedNear) {
                 p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 7f)
-                p.headingRad = VecMath.moveAngleToward(p.headingRad, VecMath.headingFromDelta(busX - p.x, busZ - p.z), dt * 3.8f)
+                p.headingRad = VecMath.moveAngleToward(p.headingRad, VecMath.headingFromDelta(busX - p.x, busZ - p.z), dt * (if (honkedNear) 6.0f else 3.8f))
                 continue
             }
 

@@ -291,8 +291,13 @@ class SkyShaderProgram {
                 float d = length(diff);
                 float halo = exp(-d * 5.8) * 0.48 * (1.0 - uCloudDensity * 0.42);
                 float disc = smoothstep(0.050, 0.017, d) * (1.0 - uCloudDensity * 0.62);
+                // Subtle golden-hour crepuscular ray shimmer fanning around low sun
+                float rayAngle = atan(diff.y, diff.x);
+                float rays = pow(max(sin(rayAngle * 7.0 + uTime * 0.05), 0.0), 4.0);
+                float golden = smoothstep(0.60, 0.34, uSunHeight) * (1.0 - uNightFactor) * (1.0 - uCloudDensity * 0.55);
+                float rayGlow = rays * exp(-d * 3.4) * golden * 0.22;
                 vec3 discCol = mix(uSunColor * 1.55, vec3(0.86, 0.92, 1.0), uNightFactor * 0.85);
-                sky += uSunColor * halo + discCol * disc;
+                sky += uSunColor * (halo + rayGlow) + discCol * disc;
 
                 // Subtle diagonal Milky Way nebula band + twinkling stars at night
                 if (uNightFactor > 0.12 && vUv.y > 0.36) {
@@ -306,9 +311,20 @@ class SkyShaderProgram {
                         vec3 starCol = mix(vec3(0.86, 0.92, 1.0), vec3(1.0, 0.92, 0.80), fract(sr * 37.0));
                         sky += starCol * tw * uNightFactor * smoothstep(0.36, 0.70, vUv.y) * (1.0 - uCloudDensity * 0.88);
                     }
+                    // Occasional crisp meteor streaking softly across clear night sky
+                    float mCycle = fract(uTime * 0.065);
+                    if (mCycle < 0.09 && uCloudDensity < 0.45) {
+                        float mp = mCycle / 0.09;
+                        vec2 head = vec2(0.18 + mp * 0.62, 0.86 - mp * 0.24);
+                        vec2 dM = vUv - head;
+                        float along = dot(dM, normalize(vec2(-0.62, 0.24)));
+                        float perp = abs(dot(dM, normalize(vec2(0.24, 0.62))));
+                        float trail = smoothstep(0.09, 0.0, along) * step(0.0, along) * smoothstep(0.0045, 0.0, perp);
+                        sky += vec3(0.88, 0.95, 1.0) * trail * uNightFactor * sin(mp * 3.14159) * 0.85;
+                    }
                 }
 
-                // Multi-layered volumetric-style clouds with warm silver-lining backlighting
+                // Multi-layered volumetric-style clouds with shaded bases & silver-lining backlighting
                 if (vUv.y > 0.33) {
                     float elev = max(vUv.y - 0.27, 0.08);
                     vec2 cp = vec2((vUv.x - 0.5) / elev * 0.82 + uTime * 0.011, 0.74 / elev);
@@ -319,10 +335,11 @@ class SkyShaderProgram {
                     float cloudMask = smoothstep(thresh, thresh + 0.26, combined);
                     cloudMask *= smoothstep(0.33, 0.49, vUv.y) * smoothstep(1.0, 0.87, vUv.y);
                     float cloudSun = clamp(0.42 + 0.58 * exp(-d * 2.9), 0.0, 1.0);
+                    float baseShade = smoothstep(thresh + 0.02, thresh + 0.28, combined) * 0.24;
                     float silverLining = smoothstep(0.28, 0.0, abs(combined - thresh - 0.07)) * exp(-d * 2.4) * (1.0 - uNightFactor * 0.78);
-                    vec3 cloudBase = mix(vec3(0.95, 0.97, 1.0), vec3(0.20, 0.24, 0.33), uCloudDensity * 0.72 + uNightFactor * 0.84);
+                    vec3 cloudBase = mix(vec3(0.95, 0.97, 1.0), vec3(0.18, 0.22, 0.32), uCloudDensity * 0.74 + uNightFactor * 0.84 + baseShade);
                     vec3 cloudLit = mix(cloudBase, uSunColor * 1.18, cloudSun * (1.0 - uNightFactor * 0.72) * 0.54);
-                    cloudLit += uSunColor * silverLining * 0.52;
+                    cloudLit += uSunColor * silverLining * 0.56;
                     sky = mix(sky, cloudLit, cloudMask * mix(0.56, 0.88, uCloudDensity));
                 }
 
