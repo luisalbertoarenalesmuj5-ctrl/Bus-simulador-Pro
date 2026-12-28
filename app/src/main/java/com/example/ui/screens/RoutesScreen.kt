@@ -3,7 +3,9 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,9 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -32,7 +36,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +49,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CityDef
 import com.example.data.model.RouteContract
@@ -63,6 +73,12 @@ fun RoutesScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
+    var selectedDiff by remember { mutableStateOf("Todas") }
+    var sortByReward by remember { mutableStateOf(false) }
+    val filteredMissions = remember(missions, selectedDiff, sortByReward) {
+        val base = if (selectedDiff == "Todas") missions else missions.filter { it.difficulty == selectedDiff }
+        if (sortByReward) base.sortedByDescending { it.reward } else base.sortedBy { it.distanceKm }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -75,7 +91,7 @@ fun RoutesScreen(
             )
             .safeDrawingPadding()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -88,6 +104,7 @@ fun RoutesScreen(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(CockpitPanel)
+                        .border(1.dp, QuetzalCyan.copy(alpha = 0.35f), CircleShape)
                         .testTag("routes_back_button")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
@@ -102,7 +119,84 @@ fun RoutesScreen(
                 color = CockpitPanel,
                 modifier = Modifier.border(1.dp, HighwayAmber.copy(alpha = 0.55f), RoundedCornerShape(50))
             ) {
-                Text("Q$credits", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = HighwayAmber, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                Row(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = HighwayAmber, modifier = Modifier.size(16.dp))
+                    Text("Q$credits", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = HighwayAmber)
+                }
+            }
+        }
+
+        // Difficulty Filter Chips + Sort toggle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val filters = listOf("Todas", "Fácil", "Media", "Difícil")
+                filters.forEach { f ->
+                    val count = if (f == "Todas") missions.size else missions.count { it.difficulty == f }
+                    val active = selectedDiff == f
+                    val chipAccent = when (f) {
+                        "Fácil" -> RouteEmerald
+                        "Media" -> HighwayAmber
+                        "Difícil" -> SignalCrimson
+                        else -> QuetzalCyan
+                    }
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (active) chipAccent.copy(alpha = 0.24f) else CockpitPanel
+                            )
+                            .border(
+                                width = if (active) 1.5.dp else 1.dp,
+                                color = if (active) chipAccent else GlassBorder,
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clickable { selectedDiff = f }
+                            .padding(horizontal = 14.dp)
+                            .testTag("routes_filter_${f.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$f ($count)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) chipAccent else TextSecondary
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (sortByReward) HighwayAmber.copy(alpha = 0.18f) else CockpitPanel)
+                    .border(1.dp, if (sortByReward) HighwayAmber.copy(alpha = 0.6f) else GlassBorder, RoundedCornerShape(50))
+                    .clickable { sortByReward = !sortByReward }
+                    .padding(horizontal = 12.dp)
+                    .testTag("routes_sort_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Default.SwapVert, contentDescription = "Ordenar rutas", tint = if (sortByReward) HighwayAmber else TextSecondary, modifier = Modifier.size(16.dp))
+                Text(
+                    text = if (sortByReward) "Mayor pago" else "Más corta",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (sortByReward) HighwayAmber else TextSecondary
+                )
             }
         }
 
@@ -112,7 +206,7 @@ fun RoutesScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            items(missions, key = { it.id }) { m ->
+            items(filteredMissions, key = { it.id }) { m ->
                 val origin = cities.firstOrNull { it.id == m.originId }?.shortName ?: m.originId
                 val dest = cities.firstOrNull { it.id == m.destinationId }?.shortName ?: m.destinationId
                 val diffColor = when (m.difficulty) {
@@ -144,7 +238,15 @@ fun RoutesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(m.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = m.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = diffColor.copy(alpha = 0.22f),
@@ -156,9 +258,9 @@ fun RoutesScreen(
 
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Route, contentDescription = null, tint = QuetzalCyan, modifier = Modifier.size(16.dp))
-                        Text(origin, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                        Text(origin, style = MaterialTheme.typography.labelMedium, color = TextPrimary, maxLines = 1)
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
-                        Text(dest, style = MaterialTheme.typography.labelMedium, color = QuetzalCyan, fontWeight = FontWeight.Bold)
+                        Text(dest, style = MaterialTheme.typography.labelMedium, color = QuetzalCyan, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
 
                     Row(
@@ -166,14 +268,26 @@ fun RoutesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF152536)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFF152536),
+                                modifier = Modifier.border(0.8.dp, GlassBorder.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                            ) {
                                 Text("${m.distanceKm} km", style = MaterialTheme.typography.labelSmall, color = TextSecondary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
-                            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF152536)) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFF152536),
+                                modifier = Modifier.border(0.8.dp, GlassBorder.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                            ) {
                                 Text("~${m.estMinutes} min", style = MaterialTheme.typography.labelSmall, color = TextSecondary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
-                            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF152536)) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFF152536),
+                                modifier = Modifier.border(0.8.dp, QuetzalCyan.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                            ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -184,7 +298,19 @@ fun RoutesScreen(
                                 }
                             }
                         }
-                        Text("+Q${m.reward}  •  +${m.xpReward} XP", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = HighwayAmber)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = HighwayAmber.copy(alpha = 0.14f),
+                            modifier = Modifier.border(0.8.dp, HighwayAmber.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        ) {
+                            Text(
+                                "+Q${m.reward} • +${m.xpReward} XP",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = HighwayAmber,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
                     Button(

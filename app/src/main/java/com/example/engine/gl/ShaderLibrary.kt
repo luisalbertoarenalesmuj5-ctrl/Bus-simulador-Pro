@@ -139,7 +139,10 @@ class WorldShaderProgram {
                 float ndl = max(ndlRaw, 0.0);
                 float wrap = clamp((ndlRaw + 0.22) / 1.22, 0.0, 1.0) * 0.12;
                 float fill = max(-ndlRaw, 0.0) * 0.16 * hemi;
-                vec3 lit = baseColor * (ambient + uLightColor * (ndl * 1.10 + wrap + fill));
+                // Subtle ground-contact ambient occlusion on vertical walls/wheels/props near y=0
+                float vertWall = 1.0 - abs(n.y);
+                float contactAo = mix(1.0, mix(0.84, 1.0, smoothstep(0.0, 0.72, vWorldPos.y)), vertWall * 0.85 * (1.0 - uEmissive));
+                vec3 lit = baseColor * contactAo * (ambient + uLightColor * (ndl * 1.10 + wrap + fill));
 
                 // Dual-lobe automotive clearcoat specular (sharper & brighter on wet roads and Ultra Pro)
                 vec3 halfVec = normalize(l + viewDir);
@@ -155,18 +158,21 @@ class WorldShaderProgram {
                 float upMask = mix(0.36, 1.0, clamp(n.y * 0.72 + 0.28, 0.0, 1.0));
                 lit += uLightColor * (specTight + specBroad) * upMask * (1.0 - uEmissive);
 
-                // Fresnel sky reflection rim + rain puddle mirror tint
+                // Fresnel sky reflection rim + rain puddle mirror tint + golden-hour grazing lift
                 float fres = 1.0 - max(dot(n, viewDir), 0.0);
                 float fresnel = fres * fres * fres;
                 float rimAmt = fresnel * mix(0.12, 0.36, max(uUltraQuality * 0.72, wet));
-                lit += uFogColor * rimAmt * hemi * (1.0 - uEmissive);
+                float lowSun = clamp(1.0 - abs(l.y) * 2.1, 0.0, 1.0);
+                vec3 rimTint = mix(uFogColor, uLightColor * vec3(1.12, 0.88, 0.66), lowSun * 0.38);
+                lit += rimTint * rimAmt * hemi * (1.0 - uEmissive);
                 if (pMask > 0.01) {
                     vec3 reflSky = mix(uFogColor * 0.85, uLightColor * 0.78 + uFogColor * 0.58, fresnel);
                     lit = mix(lit, reflSky, pMask * (0.32 + fresnel * 0.46) * (1.0 - uEmissive));
                 }
 
-                // Crisp emissive boost for headlights, lanterns, illuminated clocks & traffic lights
-                vec3 finalRgb = mix(lit, baseColor * 1.30, uEmissive);
+                // Crisp emissive boost with warm photographic roll-off for lanterns, headlamps & LED signs
+                vec3 emisRgb = baseColor * 1.32 + baseColor * baseColor * 0.14;
+                vec3 finalRgb = mix(lit, emisRgb, uEmissive);
 
                 // Smooth ACES Filmic tone mapping + vibrant cinema color contrast (subtle even on balanced!)
                 float gradeAmt = clamp(max(uUltraQuality, 0.38), 0.0, 1.0);
@@ -285,6 +291,11 @@ class SkyShaderProgram {
                 float horizonGlow = exp(-abs(vUv.y - 0.33) * 8.2) * 0.30;
                 sky += mix(uSunColor, uHorizonColor, 0.38) * horizonGlow * (1.0 - uNightFactor * 0.52);
 
+                // Subtle rose-violet Belt of Venus twilight band during dawn/dusk
+                float twilight = smoothstep(0.56, 0.34, uSunHeight) * (1.0 - uNightFactor * 0.82);
+                float venusBand = exp(-pow((vUv.y - 0.44) * 9.5, 2.0)) * twilight * 0.16;
+                sky += vec3(0.68, 0.42, 0.58) * venusBand;
+
                 // Sun / Moon disc & Mie scattering halo
                 vec2 sunUv = vec2(uSunAzimuth, clamp(uSunHeight, 0.34, 0.88));
                 vec2 diff = (vUv - sunUv) * vec2(1.65, 1.0);
@@ -341,7 +352,42 @@ class SkyShaderProgram {
                     vec3 cloudLit = mix(cloudBase, uSunColor * 1.18, cloudSun * (1.0 - uNightFactor * 0.72) * 0.54);
                     cloudLit += uSunColor * silverLining * 0.56;
                     sky = mix(sky, cloudLit, cloudMask * mix(0.56, 0.88, uCloudDensity));
+
+                    // Delicate high-altitude wispy cirrus streaks during clear/fair skies
+                    if (uCloudDensity < 0.65 && vUv.y > 0.50) {
+                        vec2 cirrusUv = cp * vec2(1.2, 4.8) + vec2(uTime * 0.006, 3.1);
+                        float cirrus = smoothstep(0.58, 0.82, fbm(cirrusUv));
+                        float cMask = cirrus * smoothstep(0.50, 0.68, vUv.y) * smoothstep(1.0, 0.84, vUv.y) * (1.0 - uNightFactor * 0.68);
+                        sky = mix(sky, mix(vec3(0.95, 0.96, 1.0), uSunColor, 0.32), cMask * 0.24 * (1.0 - uCloudDensity));
+                    }
+
+                    // Distant sheet-lightning glow pulsing softly inside heavy storm cloud decks
+                    if (uCloudDensity > 0.90) {
+                        float flashWave = pow(max(sin(uTime * 1.45) * sin(uTime * 5.7), 0.0), 8.0);
+                        vec2 boltPos = vec2(0.32 + 0.36 * fract(floor(uTime * 0.25) * 0.37), 0.60);
+                        float boltGlow = exp(-length((vUv - boltPos) * vec2(1.8, 3.2)) * 3.6);
+                        sky += vec3(0.76, 0.88, 1.0) * boltGlow * flashWave * 0.55 * cloudMask;
+                    }
                 }
+
+                // Delicate atmospheric rainbow arc during daytime passing rain showers
+                if (uCloudDensity > 0.68 && uCloudDensity < 0.88 && uNightFactor < 0.28 && vUv.y > 0.34) {
+                    vec2 rbCenter = vec2(clamp(1.0 - uSunAzimuth, 0.18, 0.82), 0.22);
+                    float rbDist = length((vUv - rbCenter) * vec2(1.45, 1.0));
+                    float band = smoothstep(0.31, 0.35, rbDist) * smoothstep(0.42, 0.37, rbDist);
+                    float tCol = clamp((rbDist - 0.31) / 0.11, 0.0, 1.0);
+                    vec3 rbCol = mix(
+                        mix(vec3(0.55, 0.25, 0.90), vec3(0.18, 0.72, 0.98), clamp(tCol * 2.5, 0.0, 1.0)),
+                        mix(vec3(0.95, 0.88, 0.22), vec3(0.95, 0.28, 0.22), clamp((tCol - 0.45) * 1.8, 0.0, 1.0)),
+                        smoothstep(0.32, 0.65, tCol)
+                    );
+                    float rbFade = band * smoothstep(0.34, 0.44, vUv.y) * (1.0 - uNightFactor * 3.5);
+                    sky += rbCol * rbFade * 0.18;
+                }
+
+                // Seamless lower-horizon mist veil blending sky into terrain fog
+                float horizonMist = exp(-max(vUv.y - 0.28, 0.0) * 18.0) * 0.24;
+                sky = mix(sky, uHorizonColor, clamp(horizonMist, 0.0, 0.35));
 
                 gl_FragColor = vec4(clamp(sky, 0.0, 1.0), 1.0);
             }

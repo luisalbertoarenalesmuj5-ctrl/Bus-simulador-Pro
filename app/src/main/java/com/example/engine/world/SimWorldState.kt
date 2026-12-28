@@ -80,6 +80,9 @@ class SimWorldSimulation(
     private var prevBusHeadingRad = Math.PI.toFloat()
     var cameraShake: Float = 0f
     var cobbleVib: Float = 0f
+    private var doorWarnCooldown = 0f
+    private var nightLightsHinted = false
+    private var lowFuelWarned = false
 
     // Synchronized traffic lights clock
     var trafficLightClock: Float = 0f
@@ -698,6 +701,20 @@ class SimWorldSimulation(
             if (bannerTimer <= 0f) statusBanner = ""
         }
         if (impactCooldown > 0f) impactCooldown -= dt
+        if (doorWarnCooldown > 0f) doorWarnCooldown -= dt
+
+        // Smart driver hints for night headlights & low fuel reserve
+        val isDarkNow = timeOfDay < 6.0f || timeOfDay > 19.0f
+        if (!isDarkNow) nightLightsHinted = false
+        if (isPlaying && !isPaused && playerMode == PlayerMode.DRIVING && isDarkNow && !lightsOn && !nightLightsHinted && abs(speedMs) > 2.0f) {
+            nightLightsHinted = true
+            showBanner("Es de noche • Enciende los faros para mayor visibilidad")
+        }
+        if (fuelRatio > 0.25f) lowFuelWarned = false
+        if (isPlaying && !isPaused && playerMode == PlayerMode.DRIVING && fuelRatio in 0.01f..0.18f && !lowFuelWarned) {
+            lowFuelWarned = true
+            showBanner("Reserva de diésel baja • Visita una gasolinera")
+        }
 
         blinkTimer += dt
         if (blinkTimer >= 0.42f) {
@@ -711,7 +728,8 @@ class SimWorldSimulation(
         val targetDoor = if (doorOpen) 1f else 0f
         doorAnim = VecMath.lerp(doorAnim, targetDoor, dt * 3.8f)
         if (wipersOn || weather == WeatherType.RAIN || weather == WeatherType.STORM) {
-            wiperPhase += dt * (if (weather == WeatherType.STORM) 5.2f else 3.2f)
+            val speedBoost = if (abs(speedMs) > 14f) 1.22f else 1.0f
+            wiperPhase += dt * (if (weather == WeatherType.STORM) 5.2f else 3.2f) * speedBoost
         } else {
             wiperPhase = VecMath.lerp(wiperPhase, 0f, dt * 4f)
         }
@@ -825,6 +843,15 @@ class SimWorldSimulation(
         val accelRate = spec.acceleration * (1f + (engineLevel - 1) * 0.12f)
         val brakeRate = spec.braking * (1f + (brakeLevel - 1) * 0.14f)
 
+        // Weather-aware road traction so rain & storm lengthen stopping distance subtly
+        val roadGrip = when (weather) {
+            WeatherType.STORM -> 0.78f
+            WeatherType.RAIN -> 0.86f
+            WeatherType.FOG -> 0.95f
+            else -> 1.0f
+        }
+        val effectiveBrakeRate = brakeRate * roadGrip
+
         val throttle = if (fuelRatio > 0.005f) controls.throttle else 0f
         val brake = controls.brake
 
@@ -839,7 +866,7 @@ class SimWorldSimulation(
 
         // Ultra-responsive, predictable steering with progressive center precision!
         val steerTarget = controls.steer.coerceIn(-1f, 1f)
-        val steerSpeed = if (abs(steerTarget) > 0.05f) 11.0f else 9.5f
+        val steerSpeed = if (abs(steerTarget) > 0.05f) 11.0f else (9.5f + (abs(speedMs) * 0.08f).coerceAtMost(2.5f))
         steerVisual = VecMath.lerp(steerVisual, steerTarget, dt * steerSpeed)
         val steerCurve = steerVisual * (0.62f + 0.38f * abs(steerVisual))
 
@@ -854,28 +881,34 @@ class SimWorldSimulation(
                 speedMs = VecMath.lerp(speedMs, 0f, dt * 1.8f)
             }
             if (!settings.autoGearbox && brake > 0.02f) {
-                speedMs = VecMath.lerp(speedMs, 0f, dt * (brakeRate / 3.8f))
+                speedMs = VecMath.lerp(speedMs, 0f, dt * (effectiveBrakeRate / 3.8f))
             }
         } else {
             val ratioCap = if (settings.autoGearbox) 1f else gear.ratio.coerceAtLeast(0.25f)
             if (throttle > 0.02f && !doorOpen) {
-                speedMs += accelRate * throttle * dt * (1.18f - abs(speedMs) / (maxSpeedMs * ratioCap + 4f)).coerceAtLeast(0.18f)
+                speedMs += accelRate * roadGrip.coerceAtLeast(0.88f) * throttle * dt * (1.18f - abs(speedMs) / (maxSpeedMs * ratioCap + 4f)).coerceAtLeast(0.18f)
                 speedMs = speedMs.coerceAtMost(maxSpeedMs * ratioCap)
             } else if (throttle > 0.02f && doorOpen) {
                 speedMs = (speedMs + accelRate * 0.3f * throttle * dt).coerceAtMost(3.5f)
+                if (doorWarnCooldown <= 0f) {
+                    doorWarnCooldown = 7f
+                    showBanner("Cierra la puerta para acelerar a velocidad normal")
+                }
             } else {
                 speedMs *= (1f - dt * 0.48f)
             }
             if (brake > 0.02f) {
                 if (prevSpeed > 6.5f && brake > 0.65f) audio.triggerAirBrake()
-                speedMs = (speedMs - brakeRate * brake * dt).coerceAtLeast(0f)
+                speedMs = (speedMs - effectiveBrakeRate * brake * dt).coerceAtLeast(0f)
             }
         }
 
         val accelDelta = (speedMs - prevSpeed) / dt
-        bodyPitchDeg = VecMath.lerp(bodyPitchDeg, VecMath.clamp(-accelDelta * 0.32f, -3.2f, 3.2f), dt * 6f)
+        val cobbleBouncePitch = if (cobbleVib > 0.04f) sin(trafficLightClock * 19f) * cobbleVib * 2.2f else 0f
+        val cobbleBounceRoll = if (cobbleVib > 0.04f) sin(trafficLightClock * 13f + 0.9f) * cobbleVib * 2.8f else 0f
+        bodyPitchDeg = VecMath.lerp(bodyPitchDeg, VecMath.clamp(-accelDelta * 0.32f + cobbleBouncePitch, -3.5f, 3.5f), dt * 6f)
         val turnStrength = (speedMs / (maxSpeedMs * 0.55f + 4f)).coerceIn(-1f, 1f)
-        bodyRollDeg = VecMath.lerp(bodyRollDeg, steerCurve * turnStrength * 3.4f, dt * 6f)
+        bodyRollDeg = VecMath.lerp(bodyRollDeg, steerCurve * turnStrength * 3.4f + cobbleBounceRoll, dt * 6f)
 
         // Smooth comfortable turning physics (easy at low speed, rock-steady on highways!)
         prevBusHeadingRad = busHeadingRad
@@ -883,8 +916,9 @@ class SimWorldSimulation(
             val speedFactor = VecMath.clamp(abs(speedMs) / 5.5f, 0.30f, 1.0f)
             val highSpeedStability = VecMath.clamp(1.10f - abs(speedMs) / 42f, 0.52f, 1.0f)
             val dir = if (speedMs >= 0f) 1f else -1f
+            val wetTurnScale = if (roadGrip < 0.9f) 0.94f else 1.0f
             busHeadingRad = VecMath.wrapAngle(
-                busHeadingRad - steerCurve * (spec.turnRate * 1.18f) * speedFactor * highSpeedStability * dir * dt
+                busHeadingRad - steerCurve * (spec.turnRate * 1.18f) * speedFactor * highSpeedStability * wetTurnScale * dir * dt
             )
         }
 

@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Garage
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -193,14 +196,22 @@ fun MenuScreen(
                     }
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = CockpitPanel
+                        color = CockpitPanel,
+                        modifier = Modifier.border(1.dp, HighwayAmber.copy(alpha = 0.58f), RoundedCornerShape(50))
                     ) {
-                        Text(
-                            text = "Q${profile.credits}  •  Nvl ${profile.level}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = HighwayAmber,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = HighwayAmber, modifier = Modifier.size(14.dp))
+                            Text(
+                                text = "Q${profile.credits}  •  Nvl ${profile.level}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = HighwayAmber
+                            )
+                        }
                     }
                 }
 
@@ -268,21 +279,35 @@ fun MenuScreen(
                     Column(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(CockpitPanel)
-                            .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(CockpitPanel, Color(0xEE0B1420))
+                                )
+                            )
+                            .border(1.dp, QuetzalCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(Icons.Default.DirectionsBus, contentDescription = null, tint = QuetzalCyan, modifier = Modifier.size(16.dp))
-                            Text(activeBus.name, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                            Text(
+                                text = activeBus.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Text(
                             "${activeBus.category} • ${activeBus.seats} pasaj. • ${activeBus.maxSpeedKmh} km/h",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -376,12 +401,21 @@ private fun MenuTile(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = accent,
-                modifier = Modifier.size(26.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.16f))
+                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accent,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
             Box(
                 modifier = Modifier
                     .width(22.dp)
@@ -391,8 +425,8 @@ private fun MenuTile(
             )
         }
         Column {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Bold)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -414,17 +448,32 @@ private fun MenuTileWide(
                     listOf(CockpitPanel, Color(0xE8101C2A))
                 )
             )
-            .border(1.dp, GlassBorder.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
+            .border(1.dp, QuetzalCyan.copy(alpha = 0.42f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp)
             .testTag("menu_settings_button"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = title, tint = QuetzalCyan, modifier = Modifier.size(22.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(QuetzalCyan.copy(alpha = 0.16f))
+                .border(1.dp, QuetzalCyan.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = title, tint = QuetzalCyan, modifier = Modifier.size(20.dp))
         }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = QuetzalCyan,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }

@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ControlStyle
 import com.example.data.model.GraphicsQuality
@@ -44,6 +48,7 @@ import com.example.ui.theme.CockpitPanel
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HighwayAmber
 import com.example.ui.theme.QuetzalCyan
+import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VolcanicBg
@@ -77,7 +82,11 @@ fun SettingsScreen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.clip(CircleShape).background(CockpitPanel).testTag("settings_back_button")
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(CockpitPanel)
+                    .border(1.dp, QuetzalCyan.copy(alpha = 0.35f), CircleShape)
+                    .testTag("settings_back_button")
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
             }
@@ -94,11 +103,19 @@ fun SettingsScreen(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(CockpitPanel)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+                    .background(Brush.verticalGradient(listOf(CockpitPanel, Color(0xEE0B1420))))
+                    .border(1.dp, QuetzalCyan.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                    .verticalScroll(rememberScrollState())
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Brush.horizontalGradient(listOf(QuetzalCyan, Color.Transparent)))
+                )
                 Text("SISTEMA DE DIRECCIÓN", style = MaterialTheme.typography.labelLarge, color = QuetzalCyan)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ControlStyle.entries.forEach { st ->
@@ -134,12 +151,35 @@ fun SettingsScreen(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(CockpitPanel)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+                    .background(Brush.verticalGradient(listOf(CockpitPanel, Color(0xEE0B1420))))
+                    .border(1.dp, HighwayAmber.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                    .verticalScroll(rememberScrollState())
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("VOLUMEN MAESTRO (${(settings.masterVolume * 100).toInt()}%)", style = MaterialTheme.typography.labelLarge, color = HighwayAmber)
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Brush.horizontalGradient(listOf(HighwayAmber, Color.Transparent)))
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("VOLUMEN MAESTRO (${(settings.masterVolume * 100).toInt()}%)", style = MaterialTheme.typography.labelLarge, color = HighwayAmber)
+                    if (settings.masterVolume < 0.02f) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = SignalCrimson.copy(alpha = 0.22f),
+                            modifier = Modifier.border(1.dp, SignalCrimson.copy(alpha = 0.6f), RoundedCornerShape(50))
+                        ) {
+                            Text("SILENCIADO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SignalCrimson, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                        }
+                    }
+                }
                 Slider(
                     value = settings.masterVolume,
                     onValueChange = { v -> onUpdateSettings { it.copy(masterVolume = v) } },
@@ -181,11 +221,20 @@ fun SettingsScreen(
                         }
                     }
                 }
-                Text(
-                    text = "Créditos 3D: Autobuses, vehículos, personajes, animales, árboles, edificios, mobiliario y monumentos culturales mundiales por vinish.dev (CC BY 4.0)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
-                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = CockpitCard.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(0.8.dp, GlassBorder.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                ) {
+                    Text(
+                        text = "Créditos 3D: Autobuses, vehículos, personajes, animales, árboles, edificios, mobiliario y monumentos culturales mundiales por vinish.dev (CC BY 4.0)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
             }
         }
     }
@@ -212,7 +261,8 @@ private fun OptionChip(label: String, selected: Boolean, modifier: Modifier, onC
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) Color(0xFF041418) else TextPrimary,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -223,12 +273,25 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(CockpitCard.copy(alpha = 0.65f))
+            .background(CockpitCard.copy(alpha = 0.68f))
+            .border(
+                1.dp,
+                if (checked) QuetzalCyan.copy(alpha = 0.35f) else GlassBorder.copy(alpha = 0.35f),
+                RoundedCornerShape(12.dp)
+            )
+            .clickable { onChange(!checked) }
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
+        )
         Switch(
             checked = checked,
             onCheckedChange = onChange,

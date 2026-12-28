@@ -75,7 +75,7 @@ class TextureAtlas {
         val p = Paint()
         val rng = Random(42)
 
-        // Fine stone aggregate grain
+        // Fine stone aggregate grain with subtle warm granite mineral flecks
         for (i in 0 until 14000) {
             val v = rng.nextInt(30, 74)
             val tint = rng.nextInt(-3, 5)
@@ -85,10 +85,21 @@ class TextureAtlas {
             val w = if (i % 5 == 0) 3f else 2f
             c.drawRect(x, y, x + w, y + w, p)
         }
+        for (i in 0 until 900) {
+            val gv = rng.nextInt(82, 118)
+            p.color = Color.argb(95, gv + 8, gv + 4, gv - 4)
+            val gx = rng.nextInt(size).toFloat()
+            val gy = rng.nextInt(size).toFloat()
+            c.drawRect(gx, gy, gx + 2f, gy + 2f, p)
+        }
 
-        // Subtle longitudinal tar seal seams and weathered cracks
+        // Subtle longitudinal tar seal seams, transverse expansion joints, and weathered cracks
         p.color = Color.argb(65, 22, 24, 28)
         c.drawRect(size * 0.495f, 0f, size * 0.505f, size.toFloat(), p)
+        p.color = Color.argb(36, 18, 20, 24)
+        c.drawRect(0f, size * 0.248f, size.toFloat(), size * 0.252f, p)
+        c.drawRect(0f, size * 0.748f, size.toFloat(), size * 0.752f, p)
+        p.color = Color.argb(65, 22, 24, 28)
         p.strokeWidth = 2f
         p.style = Paint.Style.STROKE
         for (k in 0 until 10) {
@@ -239,12 +250,24 @@ class TextureAtlas {
             p.color = Color.argb(rng.nextInt(32, 70), 8, 56, 98)
             c.drawOval(x, y, x + rng.nextInt(44, 118), y + rng.nextInt(14, 34), p)
         }
+        // Turquoise volcanic shallow mineral swirls
+        for (i in 0 until 65) {
+            val x = rng.nextInt(size).toFloat()
+            val y = rng.nextInt(size).toFloat()
+            p.color = Color.argb(rng.nextInt(22, 48), 28, 152, 168)
+            c.drawOval(x, y, x + rng.nextInt(60, 150), y + rng.nextInt(18, 42), p)
+        }
         // Sunlit ripple crests & crisp caustic glints
         for (i in 0 until 320) {
             val x = rng.nextInt(size).toFloat()
             val y = rng.nextInt(size).toFloat()
             p.color = Color.argb(rng.nextInt(26, 82), 148, 230, 252)
             c.drawOval(x, y, x + rng.nextInt(20, 72), y + rng.nextInt(3, 10), p)
+        }
+        // Delicate specular water sparkle points
+        for (i in 0 until 110) {
+            p.color = Color.argb(rng.nextInt(60, 125), 218, 248, 255)
+            c.drawCircle(rng.nextFloat() * size, rng.nextFloat() * size, rng.nextFloat() * 1.8f + 0.7f, p)
         }
         return bmp
     }
@@ -292,7 +315,14 @@ class TextureAtlas {
                 p.color = Color.rgb(42, 48, 56)
                 c.drawRect((x0 + x1) * 0.5f - 2f, y0, (x0 + x1) * 0.5f + 2f, y1, p)
             }
+            // Subtle architectural spandrel accent line below floor slab
+            p.color = Color.argb(72, 236, 244, 255)
+            c.drawRect(0f, r * rh + 8f, size.toFloat(), r * rh + 10f, p)
         }
+        // Warm subtle illuminated ground-floor lobby strip
+        p.shader = LinearGradient(0f, size - 36f, 0f, size.toFloat(), Color.argb(65, 255, 224, 152), Color.argb(20, 180, 130, 70), Shader.TileMode.CLAMP)
+        c.drawRect(0f, size - 36f, size.toFloat(), size.toFloat(), p)
+        p.shader = null
         return bmp
     }
 
@@ -357,6 +387,16 @@ class TextureAtlas {
                 c.drawCircle(bx + 2f, 331f, 4.5f, p)
             }
         }
+        // Subtle cast shadow under each colonial window frame
+        p.color = Color.argb(46, 54, 42, 30)
+        for (col in 0 until 2) {
+            val wx = 88f + col * 232f
+            c.drawRect(wx - 22f, 356f, wx + 138f, 372f, p)
+        }
+        // Grounded lime-wash moisture patina along lower edge of terracotta zócalo
+        p.shader = LinearGradient(0f, size - 46f, 0f, size.toFloat(), Color.argb(0, 62, 30, 20), Color.argb(85, 52, 26, 18), Shader.TileMode.CLAMP)
+        c.drawRect(0f, size - 46f, size.toFloat(), size.toFloat(), p)
+        p.shader = null
         // Crisp top cornice shadow lip for authentic lime-wash depth
         p.color = Color.argb(55, 42, 32, 24)
         c.drawRect(0f, 0f, size.toFloat(), 18f, p)

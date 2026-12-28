@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CityDef
+import com.example.data.model.Gear
 import com.example.data.model.HudSnapshot
 import com.example.data.model.WeatherType
 import com.example.engine.world.RoadSeg
@@ -131,6 +133,18 @@ fun TouchSteeringWheel(
                     end = p2,
                     strokeWidth = if (deg == 0) 3.5f else 2f,
                     cap = StrokeCap.Round
+                )
+            }
+            // Live glowing turn-angle arc tracking current deflection from center
+            if (kotlin.math.abs(rot) > 2f) {
+                drawArc(
+                    color = if (dragging) RouteEmerald.copy(alpha = 0.88f) else QuetzalCyan.copy(alpha = 0.65f),
+                    startAngle = -90f,
+                    sweepAngle = rot.coerceIn(-120f, 120f),
+                    useCenter = false,
+                    topLeft = Offset(center.x - (r + 15f), center.y - (r + 15f)),
+                    size = Size((r + 15f) * 2f, (r + 15f) * 2f),
+                    style = Stroke(width = 3.2f, cap = StrokeCap.Round)
                 )
             }
 
@@ -522,8 +536,9 @@ fun GuatemalaMinimap(
                     color = QuetzalCyan,
                     start = pBus,
                     end = pDst,
-                    strokeWidth = 2.8f,
-                    cap = StrokeCap.Round
+                    strokeWidth = 2.6f,
+                    cap = StrokeCap.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f)
                 )
                 drawCircle(color = RouteEmerald.copy(alpha = 0.32f), radius = 11f, center = pDst)
                 drawCircle(color = RouteEmerald, radius = 6f, center = pDst)
@@ -544,10 +559,11 @@ fun GuatemalaMinimap(
                 drawCircle(color = Color(0xCC06111B), radius = if (c.id == "base_buses") 4.4f else 3.2f, center = pt, style = Stroke(width = 1f))
             }
 
-            // Player directional chevron with crisp cyan border
+            // Player directional chevron with subtle tactical radar halo & crisp cyan border
             val px = if (hud.playerMode.name == "DRIVING") hud.busX else hud.playerX
             val pz = if (hud.playerMode.name == "DRIVING") hud.busZ else hud.playerZ
             val pCenter = toMap(px, pz)
+            drawCircle(color = QuetzalCyan.copy(alpha = 0.22f), radius = 14f, center = pCenter, style = Stroke(width = 1.2f))
             val hdgDeg = (hud.busHeadingRad * 180f / PI.toFloat())
             rotate(degrees = 180f - hdgDeg, pivot = pCenter) {
                 val arrow = Path().apply {
@@ -568,13 +584,15 @@ fun GuatemalaMinimap(
             color = HighwayAmber,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .background(Color(0xBB08111B), CircleShape)
+                .background(Color(0xCC08111B), CircleShape)
+                .border(0.8.dp, HighwayAmber.copy(alpha = 0.55f), CircleShape)
                 .padding(horizontal = 4.dp, vertical = 1.dp)
         )
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .background(Color(0xBB0A121C), RoundedCornerShape(6.dp))
+                .background(Color(0xCC0A121C), RoundedCornerShape(6.dp))
+                .border(0.8.dp, QuetzalCyan.copy(alpha = 0.42f), RoundedCornerShape(6.dp))
                 .padding(horizontal = 5.dp, vertical = 2.dp)
         ) {
             Text(
@@ -634,21 +652,38 @@ fun RearViewMirrorHud(
                 color = HighwayAmber.copy(alpha = 0.78f),
                 start = Offset(size.width * 0.5f, horizon),
                 end = Offset(laneX, size.height),
-                strokeWidth = 2.6f
+                strokeWidth = 2.4f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), 0f)
             )
+            // White reverse backing wash reflected on wet/dark asphalt
+            if (hud.gear == Gear.R) {
+                drawRect(
+                    brush = Brush.verticalGradient(listOf(Color.Transparent, Color(0x44F8FAFC)), horizon, size.height),
+                    topLeft = Offset(0f, horizon),
+                    size = Size(size.width, size.height - horizon)
+                )
+            }
             // Subtle trailing vehicle headlight glints at night
             if (isNight) {
                 val glintX = if (isLeft) size.width * 0.42f else size.width * 0.58f
                 drawCircle(color = Color(0x99FEF08A), radius = 3.2f, center = Offset(glintX - 4f, horizon + 12f))
                 drawCircle(color = Color(0x99FEF08A), radius = 3.2f, center = Offset(glintX + 4f, horizon + 12f))
             }
-            // Bus flank silhouette on inner edge
+            // Bus flank silhouette on inner edge with amber side-marker glow when lights are on
             val flankX = if (isLeft) size.width - 10f else 0f
             drawRect(
                 color = Color(0xFF18C5B8),
                 topLeft = Offset(flankX, horizon - 12f),
                 size = Size(10f, size.height - horizon + 12f)
             )
+            if (hud.lightsOn) {
+                val markerX = if (isLeft) size.width - 10f else 10f
+                drawCircle(
+                    color = HighwayAmber.copy(alpha = 0.78f),
+                    radius = 3.2f,
+                    center = Offset(markerX, horizon + 20f)
+                )
+            }
             // Subtle rain droplets on mirror glass during rain/storm
             if (hud.weather == WeatherType.RAIN || hud.weather == WeatherType.STORM) {
                 val drops = listOf(
@@ -669,6 +704,12 @@ fun RearViewMirrorHud(
                 end = Offset(size.width - 8f, size.height * 0.65f),
                 strokeWidth = 6f
             )
+            // Automotive glass inner bezel outline & heated-mirror indicator dot at speed
+            drawRect(color = Color(0x33E2E8F0), style = Stroke(width = 1.1f))
+            if (hud.speedKmh > 12f) {
+                val dotX = if (isLeft) 10f else size.width - 10f
+                drawCircle(color = QuetzalCyan.copy(alpha = 0.68f), radius = 2.6f, center = Offset(dotX, 10f))
+            }
         }
         if (blink) {
             Box(

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PersonAdd
@@ -29,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -104,7 +106,11 @@ fun CompanyScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.clip(CircleShape).background(CockpitPanel).testTag("company_back_button")
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(CockpitPanel)
+                        .border(1.dp, QuetzalCyan.copy(alpha = 0.35f), CircleShape)
+                        .testTag("company_back_button")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = TextPrimary)
                 }
@@ -118,13 +124,19 @@ fun CompanyScreen(
                 color = CockpitPanel,
                 modifier = Modifier.border(1.dp, HighwayAmber.copy(alpha = 0.55f), RoundedCornerShape(50))
             ) {
-                Text(
-                    "Q${profile.credits}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = HighwayAmber,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = HighwayAmber, modifier = Modifier.size(16.dp))
+                    Text(
+                        "Q${profile.credits}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = HighwayAmber
+                    )
+                }
             }
         }
 
@@ -135,11 +147,21 @@ fun CompanyScreen(
                     .weight(0.9f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(CockpitPanel)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xF0101D2B), CockpitPanel)))
+                    .border(1.dp, QuetzalCyan.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                        .background(Brush.horizontalGradient(listOf(QuetzalCyan, RouteEmerald.copy(alpha = 0.7f), Color.Transparent)))
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = companyInput,
@@ -167,6 +189,21 @@ fun CompanyScreen(
                     }
                 }
 
+                // Company Level XP Progress Strip
+                val xpInLevel = (profile.xp % 1000).coerceIn(0, 1000)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("PROGRESO NIVEL ${profile.level}", style = MaterialTheme.typography.labelSmall, color = QuetzalCyan, fontWeight = FontWeight.Bold)
+                        Text("$xpInLevel / 1000 XP", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    }
+                    LinearProgressIndicator(
+                        progress = { xpInLevel / 1000f },
+                        color = RouteEmerald,
+                        trackColor = Color(0xFF172434),
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50))
+                    )
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricBox("Nivel", "${profile.level}", QuetzalCyan, Modifier.weight(1f))
                     MetricBox("Flota", "$ownedCount buses", HighwayAmber, Modifier.weight(1f))
@@ -185,14 +222,24 @@ fun CompanyScreen(
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(history.take(4), key = { it.id }) { h ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(CockpitCard).padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CockpitCard)
+                                    .border(1.dp, RouteEmerald.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(h.title, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
-                                Text("+Q${h.reward}", style = MaterialTheme.typography.labelMedium, color = RouteEmerald)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(RouteEmerald))
+                                    Text(h.title, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                                }
+                                Text("+Q${h.reward}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = RouteEmerald)
                             }
                         }
                     }
+                }
                 }
             }
 
@@ -202,12 +249,22 @@ fun CompanyScreen(
                     .weight(1.0f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(CockpitPanel)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xF0101D2B), CockpitPanel)))
+                    .border(1.dp, HighwayAmber.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
             ) {
-                Text("CONDUCTORES CONTRATADOS (${drivers.size})", style = MaterialTheme.typography.labelLarge, color = QuetzalCyan)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                        .background(Brush.horizontalGradient(listOf(HighwayAmber, QuetzalCyan.copy(alpha = 0.5f), Color.Transparent)))
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                Text("CONDUCTORES CONTRATADOS (${drivers.size})", style = MaterialTheme.typography.labelLarge, color = QuetzalCyan, fontWeight = FontWeight.Bold)
                 if (drivers.isEmpty()) {
                     Text("Contrata conductores para que operen rutas regionales y generen ingresos.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 } else {
@@ -247,7 +304,9 @@ fun CompanyScreen(
                                 Button(
                                     onClick = { onCollectDriverIncome(d) },
                                     colors = ButtonDefaults.buttonColors(containerColor = RouteEmerald, contentColor = Color(0xFF041A0C)),
-                                    modifier = Modifier.height(48.dp)
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
                                 ) {
                                     Icon(Icons.Default.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Text("COBRAR", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -257,26 +316,42 @@ fun CompanyScreen(
                     }
                 }
 
-                Text("CONTRATAR PERSONAL", style = MaterialTheme.typography.labelLarge, color = HighwayAmber)
+                Text("CONTRATAR PERSONAL", style = MaterialTheme.typography.labelLarge, color = HighwayAmber, fontWeight = FontWeight.Bold)
                 LazyColumn(modifier = Modifier.weight(0.45f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(CANDIDATES) { (name, skill) ->
                         val cost = 800 + skill * 350
                         Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CockpitCard).padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Brush.horizontalGradient(listOf(CockpitCard, Color(0xFF151E28))))
+                                .border(1.dp, HighwayAmber.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Star, contentDescription = null, tint = HighwayAmber, modifier = Modifier.size(16.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(HighwayAmber.copy(alpha = 0.16f))
+                                        .border(1.dp, HighwayAmber.copy(alpha = 0.52f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Star, contentDescription = null, tint = HighwayAmber, modifier = Modifier.size(16.dp))
+                                }
                                 Column {
-                                    Text(name, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                    Text(name, style = MaterialTheme.typography.labelLarge, color = TextPrimary, fontWeight = FontWeight.SemiBold)
                                     Text("Experiencia Nvl $skill • Bono Q$cost", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                 }
                             }
                             Button(
                                 onClick = { onHireDriver(name, skill) },
                                 colors = ButtonDefaults.buttonColors(containerColor = HighwayAmber, contentColor = Color(0xFF1F1100)),
-                                modifier = Modifier.height(48.dp)
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
                             ) {
                                 Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -284,6 +359,7 @@ fun CompanyScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }

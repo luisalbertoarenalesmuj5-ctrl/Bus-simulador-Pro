@@ -34,6 +34,8 @@ class SimAudioEngine {
     @Volatile private var thunderSamples = 0
     @Volatile private var doorHissSamples = 0
     @Volatile private var impactSamples = 0
+    @Volatile private var crankSamples = 0
+    @Volatile private var blowOffSamples = 0
 
     private val sampleRate = 22050
 
@@ -88,6 +90,10 @@ class SimAudioEngine {
             var smoothLoad = 0.0
             var smoothSpeed = 0.0
             var cobblePhase = 0.0
+            var prevEngineOn = false
+            var prevTargetRpm = 0.16
+            var crankPhase = 0.0
+            var blowOffPhase = 0.0
             val rng = Random(123)
 
             while (running) {
@@ -96,6 +102,21 @@ class SimAudioEngine {
                 val targetLoad = throttleLoad.coerceIn(0f, 1.0f).toDouble()
                 val targetSpeed = speedRatio.coerceIn(0f, 1.0f).toDouble()
                 val cobbleOn = cobbleActive && engineOn
+
+                // Trigger diesel starter crank on ignition on, or air-valve sigh on shutdown
+                if (engineOn && !prevEngineOn) {
+                    crankSamples = 13200
+                } else if (!engineOn && prevEngineOn && airBrakeSamples < 3000) {
+                    airBrakeSamples = 5200
+                }
+                prevEngineOn = engineOn
+
+                // Subtle turbo wastegate blow-off flutter on sharp upshift/lift-off
+                if (engineOn && prevTargetRpm > 0.56 && (prevTargetRpm - targetRpm) > 0.14 && blowOffSamples == 0) {
+                    blowOffSamples = 4600
+                }
+                prevTargetRpm = targetRpm
+
                 val h1Step = 2.0 * PI * 311.13 / sampleRate // D#4 air horn
                 val h2Step = 2.0 * PI * 392.00 / sampleRate // G4 major third harmony
                 val revStep = 2.0 * PI * 1120.0 / sampleRate
@@ -144,13 +165,24 @@ class SimAudioEngine {
                         if (turboPhase > 200 * PI) turboPhase -= 200 * PI
                     }
 
-                    // Dual-tone truck air horn with smooth pneumatic attack & release
+                    // Heavy diesel starter crank swelling into idle rumble
+                    if (crankSamples > 0) {
+                        val norm = (crankSamples / 13200.0).coerceIn(0.0, 1.0)
+                        val env = sin((1.0 - norm) * PI).coerceIn(0.0, 1.0)
+                        crankPhase += (2.0 * PI * (28.0 + (1.0 - norm) * 26.0)) / sampleRate
+                        if (crankPhase > 200 * PI) crankPhase -= 200 * PI
+                        val chugPulse = 0.55 + 0.45 * sin(crankPhase * 0.5)
+                        sample += (sin(crankPhase) * 0.55 + sin(crankPhase * 3.0) * 0.25 + noiseLP2 * 0.28) * 0.24 * env * chugPulse
+                        crankSamples--
+                    }
+
+                    // Dual-tone truck air horn with smooth pneumatic attack & trumpet shimmer
                     val targetHorn = if (hornOn) 1.0 else 0.0
                     hornEnv += (targetHorn - hornEnv) * 0.015
                     if (hornEnv > 0.004) {
-                        val h = sin(hornPhase1) * 0.45 + sin(hornPhase1 * 2.0) * 0.12 +
-                            sin(hornPhase2) * 0.45 + sin(hornPhase2 * 2.0) * 0.10
-                        sample += h * 0.30 * hornEnv
+                        val h = sin(hornPhase1) * 0.44 + sin(hornPhase1 * 2.0) * 0.14 + sin(hornPhase1 * 3.0) * 0.06 +
+                            sin(hornPhase2) * 0.44 + sin(hornPhase2 * 2.0) * 0.12 + sin(hornPhase2 * 3.0) * 0.05
+                        sample += h * 0.29 * hornEnv
                         hornPhase1 += h1Step
                         hornPhase2 += h2Step
                         if (hornPhase1 > 200 * PI) hornPhase1 -= 200 * PI
@@ -202,9 +234,20 @@ class SimAudioEngine {
                     }
 
                     if (airBrakeSamples > 0) {
-                        val env = (airBrakeSamples / 9500.0).coerceIn(0.0, 1.0)
-                        sample += (white * 0.65 + noiseLP * 0.35) * 0.16 * env * env
+                        val norm = (airBrakeSamples / 9500.0).coerceIn(0.0, 1.0)
+                        val attack = ((1.0 - norm) * 14.0).coerceIn(0.0, 1.0)
+                        val env = norm * norm * attack
+                        sample += (white * 0.65 + noiseLP * 0.35) * 0.16 * env
                         airBrakeSamples--
+                    }
+
+                    if (blowOffSamples > 0) {
+                        val norm = (blowOffSamples / 4600.0).coerceIn(0.0, 1.0)
+                        blowOffPhase += (2.0 * PI * 14.0) / sampleRate
+                        if (blowOffPhase > 200 * PI) blowOffPhase -= 200 * PI
+                        val flutter = 0.65 + 0.35 * sin(blowOffPhase)
+                        sample += (white * 0.55 + noiseLP * 0.45) * 0.075 * norm * flutter
+                        blowOffSamples--
                     }
 
                     if (doorHissSamples > 0) {
@@ -216,7 +259,9 @@ class SimAudioEngine {
                     }
 
                     if (clickSamples > 0) {
-                        sample += sin(clickSamples * 0.42) * 0.14 * (clickSamples / 450.0)
+                        val norm = (clickSamples / 450.0).coerceIn(0.0, 1.0)
+                        val doubleDetent = if (clickSamples in 180..240) 0.55 else 1.0
+                        sample += (sin(clickSamples * 0.42) * 0.12 + white * 0.04) * norm * doubleDetent
                         clickSamples--
                     }
 
