@@ -98,6 +98,14 @@ private fun BusSimulatorApp(vm: SimViewModel) {
         renderer.garagePreviewBus = spec
         renderer.garagePreviewPrimaryHex = owned?.primaryColorHex ?: spec.defaultPrimaryColor
         renderer.garagePreviewAccentHex = owned?.accentColorHex ?: spec.defaultAccentColor
+        if (screen != GameScreen.GARAGE) renderer.garageEngineView = false
+    }
+    val garageEngineView = remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(screen) {
+        if (screen != GameScreen.GARAGE) {
+            garageEngineView.value = false
+            renderer.garageEngineView = false
+        }
     }
 
     val activeBusSpec = remember(profile.activeBusId) { vm.config.getBus(profile.activeBusId) }
@@ -115,6 +123,10 @@ private fun BusSimulatorApp(vm: SimViewModel) {
             GameScreen.MENU -> MenuScreen(
                 profile = profile,
                 activeBus = activeBusSpec,
+                gtLiveryId = settings.gtLiveryId,
+                roads = vm.world.roads,
+                cities = vm.cities,
+                onQuickChallenge = { vm.startQuickChallenge() },
                 onNavigate = { vm.navigateTo(it) }
             )
             GameScreen.PLAYING -> GameHudOverlay(
@@ -132,10 +144,22 @@ private fun BusSimulatorApp(vm: SimViewModel) {
                 ownedBuses = ownedBuses,
                 profile = profile,
                 selectedBusId = garageBusId,
+                gtLiveryId = settings.gtLiveryId,
+                gtRackEnabled = settings.gtRackEnabled,
+                gtExhaustEnabled = settings.gtExhaustEnabled,
+                gtBullbarEnabled = settings.gtBullbarEnabled,
+                gtNeonEnabled = settings.gtNeonEnabled,
                 onSelectBus = { vm.selectGarageBus(it) },
                 onPurchaseOrEquip = { vm.purchaseOrEquipBus(it) },
                 onCustomize = { id, p, a, t -> vm.applyBusCustomization(id, p, a, t) },
+                onSelectGtLivery = { vm.selectGtLivery(it) },
+                onToggleGtPart = { vm.toggleGtModPart(it) },
                 onUpgrade = { id, isEng -> vm.upgradeActiveBus(id, isEng) },
+                engineView = garageEngineView.value,
+                onToggleEngineView = {
+                    garageEngineView.value = !garageEngineView.value
+                    renderer.garageEngineView = garageEngineView.value
+                },
                 onBack = { vm.navigateTo(GameScreen.MENU) }
             )
             GameScreen.ROUTES -> RoutesScreen(
@@ -143,6 +167,7 @@ private fun BusSimulatorApp(vm: SimViewModel) {
                 cities = vm.cities,
                 credits = profile.credits,
                 onStartMission = { vm.startMission(it) },
+                onQuickChallenge = { vm.startQuickChallenge() },
                 onBack = { vm.navigateTo(GameScreen.MENU) }
             )
             GameScreen.WORLD_MAP -> WorldMapScreen(

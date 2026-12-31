@@ -59,10 +59,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Typeface
 import kotlin.math.hypot
 import com.example.data.model.CityDef
 import com.example.data.model.ContinentStage
@@ -435,24 +438,112 @@ private fun WorldContinentsCanvas(
                 drawLine(Color(0x1E5EEAD4), Offset(w * i / 6f, 0f), Offset(w * i / 6f, h), 1f)
             }
 
-            fun poly(pts: List<Pair<Float, Float>>, color: Color) {
+            fun poly(pts: List<Pair<Float, Float>>, topColor: Color, botColor: Color) {
                 val p = Path()
+                var minY = Float.MAX_VALUE
+                var maxY = Float.MIN_VALUE
                 pts.forEachIndexed { idx, (px, py) ->
-                    if (idx == 0) p.moveTo(px * w, py * h) else p.lineTo(px * w, py * h)
+                    val yVal = py * h
+                    if (yVal < minY) minY = yVal
+                    if (yVal > maxY) maxY = yVal
+                    if (idx == 0) p.moveTo(px * w, yVal) else p.lineTo(px * w, yVal)
                 }
                 p.close()
-                drawPath(p, color)
-                drawPath(p, Color(0x44FFFFFF), style = Stroke(width = 1.5f))
+                // Soft ocean outer glow + vertical relief gradient fill + crisp lit shoreline
+                drawPath(p, QuetzalCyan.copy(alpha = 0.20f), style = Stroke(width = 5.5f))
+                drawPath(
+                    p,
+                    Brush.verticalGradient(
+                        colors = listOf(topColor, botColor),
+                        startY = minY,
+                        endY = (maxY).coerceAtLeast(minY + 10f)
+                    )
+                )
+                drawPath(p, Color(0x885EEAD4), style = Stroke(width = 1.6f))
             }
 
-            // Stylized 7 continents
-            poly(listOf(0.08f to 0.16f, 0.30f to 0.12f, 0.32f to 0.30f, 0.23f to 0.44f, 0.28f to 0.56f, 0.21f to 0.51f, 0.14f to 0.38f), Color(0xFF1F4E5F))
-            poly(listOf(0.27f to 0.57f, 0.37f to 0.58f, 0.42f to 0.70f, 0.33f to 0.88f, 0.28f to 0.74f), Color(0xFF1B3A4B))
-            poly(listOf(0.46f to 0.18f, 0.60f to 0.16f, 0.62f to 0.30f, 0.47f to 0.32f), Color(0xFF1B3A4B))
-            poly(listOf(0.46f to 0.36f, 0.61f to 0.38f, 0.63f to 0.62f, 0.54f to 0.80f, 0.48f to 0.60f, 0.44f to 0.46f), Color(0xFF1B3A4B))
-            poly(listOf(0.61f to 0.16f, 0.88f to 0.18f, 0.90f to 0.44f, 0.75f to 0.54f, 0.63f to 0.42f), Color(0xFF1B3A4B))
-            poly(listOf(0.76f to 0.66f, 0.89f to 0.65f, 0.91f to 0.78f, 0.78f to 0.79f), Color(0xFF1B3A4B))
-            poly(listOf(0.18f to 0.89f, 0.86f to 0.89f, 0.88f to 0.96f, 0.16f to 0.96f), Color(0xFF334155))
+            // Subtle ocean bathymetry rings radiating from active Guatemala hub
+            val originG = stages.firstOrNull { it.playable }
+            if (originG != null) {
+                val gc = Offset(originG.mapX * w, originG.mapY * h)
+                for (ring in 1..4) {
+                    drawCircle(
+                        color = QuetzalCyan.copy(alpha = 0.11f - ring * 0.018f),
+                        radius = (ring * 68f) + pulse * 14f,
+                        center = gc,
+                        style = Stroke(width = 1.3f)
+                    )
+                }
+            }
+
+            // Stylized 7 continents with rich relief shading & lit cyan coastline glow
+            poly(listOf(0.08f to 0.16f, 0.30f to 0.12f, 0.32f to 0.30f, 0.23f to 0.44f, 0.28f to 0.56f, 0.21f to 0.51f, 0.14f to 0.38f), Color(0xFF287D7B), Color(0xFF153D4B))
+            poly(listOf(0.27f to 0.57f, 0.37f to 0.58f, 0.42f to 0.70f, 0.33f to 0.88f, 0.28f to 0.74f), Color(0xFF236664), Color(0xFF133341))
+            poly(listOf(0.46f to 0.18f, 0.60f to 0.16f, 0.62f to 0.30f, 0.47f to 0.32f), Color(0xFF265C74), Color(0xFF153447))
+            poly(listOf(0.46f to 0.36f, 0.61f to 0.38f, 0.63f to 0.62f, 0.54f to 0.80f, 0.48f to 0.60f, 0.44f to 0.46f), Color(0xFF2A5B5F), Color(0xFF16323F))
+            poly(listOf(0.61f to 0.16f, 0.88f to 0.18f, 0.90f to 0.44f, 0.75f to 0.54f, 0.63f to 0.42f), Color(0xFF24576D), Color(0xFF143144))
+            poly(listOf(0.76f to 0.66f, 0.89f to 0.65f, 0.91f to 0.78f, 0.78f to 0.79f), Color(0xFF2B6262), Color(0xFF16373E))
+            poly(listOf(0.18f to 0.89f, 0.86f to 0.89f, 0.88f to 0.96f, 0.16f to 0.96f), Color(0xFF475569), Color(0xFF233042))
+
+            // Subtle mountain ridge accents across major continents
+            val ridgeStroke = Stroke(width = 1.8f, cap = StrokeCap.Round)
+            drawLine(Color(0x66A7F3D0), Offset(0.14f * w, 0.20f * h), Offset(0.20f * w, 0.41f * h), 2.0f, StrokeCap.Round)
+            drawLine(Color(0x66A7F3D0), Offset(0.30f * w, 0.60f * h), Offset(0.33f * w, 0.85f * h), 2.0f, StrokeCap.Round)
+            drawLine(Color(0x66CBD5E1), Offset(0.66f * w, 0.30f * h), Offset(0.81f * w, 0.36f * h), 2.0f, StrokeCap.Round)
+            drawPath(
+                Path().apply {
+                    moveTo(0.49f * w, 0.24f * h)
+                    quadraticTo(0.54f * w, 0.20f * h, 0.59f * w, 0.24f * h)
+                },
+                Color(0x55CBD5E1),
+                style = ridgeStroke
+            )
+
+            // Soft curved day/night twilight terminator sweep across globe
+            drawPath(
+                Path().apply {
+                    moveTo(w * 0.62f, 0f)
+                    quadraticTo(w * 0.52f, h * 0.5f, w * 0.66f, h)
+                    lineTo(w, h)
+                    lineTo(w, 0f)
+                    close()
+                },
+                Brush.horizontalGradient(
+                    colors = listOf(Color(0x00030812), Color(0x46030812)),
+                    startX = w * 0.52f,
+                    endX = w
+                )
+            )
+
+            // Subtle continent labels directly on canvas
+            val lblPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(165, 226, 232, 240)
+                textSize = 19f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = AndroidPaint.Align.CENTER
+                letterSpacing = 0.08f
+            }
+            val nc = drawContext.canvas.nativeCanvas
+            nc.drawText("NORTEAMÉRICA", 0.19f * w, 0.30f * h, lblPaint)
+            nc.drawText("SUDAMÉRICA", 0.34f * w, 0.72f * h, lblPaint)
+            nc.drawText("EUROPA", 0.54f * w, 0.25f * h, lblPaint)
+            nc.drawText("ÁFRICA", 0.54f * w, 0.56f * h, lblPaint)
+            nc.drawText("ASIA", 0.75f * w, 0.32f * h, lblPaint)
+            nc.drawText("OCEANÍA", 0.835f * w, 0.73f * h, lblPaint)
+
+            // Geographic latitude / longitude degree labels
+            val degPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(115, 94, 234, 212)
+                textSize = 13f
+                textAlign = AndroidPaint.Align.LEFT
+            }
+            nc.drawText("60°N", 6f, h * (1f / 6f) - 4f, degPaint)
+            nc.drawText("0° EQ", 6f, h * (3f / 6f) - 4f, degPaint)
+            nc.drawText("30°S", 6f, h * (4f / 6f) - 4f, degPaint)
+            degPaint.textAlign = AndroidPaint.Align.CENTER
+            nc.drawText("90°W", w * (1f / 6f), h - 8f, degPaint)
+            nc.drawText("0°", w * (3f / 6f), h - 8f, degPaint)
+            nc.drawText("90°E", w * (5f / 6f), h - 8f, degPaint)
 
             // Dashed golden roadmap arcs connecting Stage 1 (Guatemala) to global stages
             val originStage = stages.firstOrNull { it.playable }
@@ -571,40 +662,146 @@ private fun GuatemalaDetailCanvas(
                 return Offset(u * size.width, v * size.height)
             }
 
+            // Deep sapphire Pacific & Caribbean coastal wash
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0x55082840), Color(0x10051624), Color(0x66062238)),
+                    start = Offset(0f, size.height),
+                    end = Offset(size.width, 0f)
+                ),
+                size = size
+            )
+
             // Subtle topographic grid
             for (i in 1..6) {
                 drawLine(Color(0x165EEAD4), Offset(0f, size.height * i / 7f), Offset(size.width, size.height * i / 7f), 1f)
                 drawLine(Color(0x165EEAD4), Offset(size.width * i / 7f, 0f), Offset(size.width * i / 7f, size.height), 1f)
             }
 
-            // Organic Lake Atitlán oval with bathymetric gradient sheen
+            // Stylized emerald-green Guatemala highland landmass silhouette + glowing border
+            val gNc = drawContext.canvas.nativeCanvas
+            val gw = size.width
+            val gh = size.height
+            val gtLand = Path().apply {
+                moveTo(gw * 0.08f, gh * 0.28f)
+                lineTo(gw * 0.24f, gh * 0.14f)
+                lineTo(gw * 0.56f, gh * 0.11f)
+                lineTo(gw * 0.78f, gh * 0.18f)
+                lineTo(gw * 0.91f, gh * 0.34f)
+                lineTo(gw * 0.93f, gh * 0.58f)
+                lineTo(gw * 0.78f, gh * 0.80f)
+                lineTo(gw * 0.54f, gh * 0.90f)
+                lineTo(gw * 0.24f, gh * 0.86f)
+                lineTo(gw * 0.07f, gh * 0.66f)
+                lineTo(gw * 0.04f, gh * 0.44f)
+                close()
+            }
+            drawPath(gtLand, RouteEmerald.copy(alpha = 0.22f), style = Stroke(width = 8.0f))
+            drawPath(
+                gtLand,
+                Brush.radialGradient(
+                    colors = listOf(Color(0xCC165C4E), Color(0xBB103F3C), Color(0xAA0B272B)),
+                    center = Offset(gw * 0.46f, gh * 0.48f),
+                    radius = (gw * 0.56f).coerceAtLeast(32f)
+                )
+            )
+            drawPath(gtLand, Color(0xAA34D399), style = Stroke(width = 2.0f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 6f), 0f)))
+
+            // Subtle neighbor country & ocean labels
+            val neighborPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(128, 148, 163, 184)
+                textSize = 16f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = AndroidPaint.Align.CENTER
+                letterSpacing = 0.12f
+            }
+            gNc.drawText("MÉXICO", gw * 0.11f, gh * 0.17f, neighborPaint)
+            gNc.drawText("BELICE", gw * 0.90f, gh * 0.20f, neighborPaint)
+            gNc.drawText("HONDURAS", gw * 0.90f, gh * 0.74f, neighborPaint)
+            gNc.drawText("EL SALVADOR", gw * 0.66f, gh * 0.95f, neighborPaint)
+            neighborPaint.color = android.graphics.Color.argb(115, 56, 189, 248)
+            gNc.drawText("OCÉANO PACÍFICO", gw * 0.18f, gh * 0.94f, neighborPaint)
+
+            // Sierra Madre highland mountain ridge crest line & degree markings
+            val ridgePath = Path().apply {
+                moveTo(gw * 0.11f, gh * 0.52f)
+                quadraticTo(gw * 0.28f, gh * 0.62f, gw * 0.45f, gh * 0.68f)
+                quadraticTo(gw * 0.62f, gh * 0.72f, gw * 0.76f, gh * 0.78f)
+            }
+            drawPath(
+                ridgePath,
+                Color(0x66A7F3D0),
+                style = Stroke(width = 2.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f), 0f), cap = StrokeCap.Round)
+            )
+            val gtDegPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(115, 94, 234, 212)
+                textSize = 13f
+                textAlign = AndroidPaint.Align.LEFT
+            }
+            gNc.drawText("15°N", 6f, gh * (2f / 7f) - 4f, gtDegPaint)
+            gNc.drawText("14°N", 6f, gh * (5f / 7f) - 4f, gtDegPaint)
+            gtDegPaint.textAlign = AndroidPaint.Align.CENTER
+            gNc.drawText("91°W", gw * (2f / 7f), gh - 8f, gtDegPaint)
+            gNc.drawText("90°W", gw * (5f / 7f), gh - 8f, gtDegPaint)
+
+            // Organic Lake Atitlán oval with bathymetric gradient sheen + shore shimmer
             val lt = toMap(-525f, 0f)
             val lb = toMap(-335f, 240f)
             val lakeSize = Size(lb.x - lt.x, lb.y - lt.y)
             drawOval(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF0E6EA3), Color(0xFF0A4D7C), Color(0xFF072D4B)),
+                    colors = listOf(Color(0xFF1A96D4), Color(0xFF0E6EA3), Color(0xFF072D4B)),
                     center = Offset(lt.x + lakeSize.width * 0.45f, lt.y + lakeSize.height * 0.45f),
                     radius = (lakeSize.width * 0.72f).coerceAtLeast(16f)
                 ),
                 topLeft = lt,
                 size = lakeSize
             )
-            drawOval(Color(0x7014B8A6), topLeft = Offset(lt.x + 6f, lt.y + 8f), size = Size((lakeSize.width - 12f).coerceAtLeast(4f), (lakeSize.height - 16f).coerceAtLeast(4f)), style = Stroke(width = 2.0f))
+            drawOval(Color(0xAA2DD4BF), topLeft = Offset(lt.x + 6f, lt.y + 8f), size = Size((lakeSize.width - 12f).coerceAtLeast(4f), (lakeSize.height - 16f).coerceAtLeast(4f)), style = Stroke(width = 2.2f))
 
-            // Highland volcanic peak silhouettes south of Lake Atitlán & Antigua
-            val peaks = listOf(-460f to 275f, -380f to 285f, -65f to 250f)
-            for ((px, pz) in peaks) {
+            // Highland topographic contour rings + dual-tone 3D-shaded volcano cones
+            val peaks = listOf(
+                Triple(-460f, 275f, "Atitlán"),
+                Triple(-380f, 285f, "San Pedro"),
+                Triple(-220f, 340f, "Santa María"),
+                Triple(-65f, 250f, "Pacaya"),
+                Triple(-230f, 15f, "Fuego")
+            )
+            val peakLabelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(185, 226, 232, 240)
+                textSize = 15f
+                textAlign = AndroidPaint.Align.CENTER
+                setShadowLayer(3f, 0f, 1f, android.graphics.Color.BLACK)
+            }
+            for ((px, pz, pname) in peaks) {
                 val base = toMap(px, pz)
-                val tri = Path().apply {
-                    moveTo(base.x, base.y - 14f)
-                    lineTo(base.x - 11f, base.y + 6f)
-                    lineTo(base.x + 11f, base.y + 6f)
+                for (rRing in listOf(42f, 28f, 17f)) {
+                    drawCircle(
+                        color = Color(0x2434D399),
+                        radius = rRing,
+                        center = base,
+                        style = Stroke(width = 1.1f)
+                    )
+                }
+                // Lit western face
+                val litFace = Path().apply {
+                    moveTo(base.x, base.y - 16f)
+                    lineTo(base.x - 13f, base.y + 7f)
+                    lineTo(base.x, base.y + 7f)
                     close()
                 }
-                drawPath(tri, Color(0x88384858))
-                drawPath(tri, Color(0x88CBD5E1), style = Stroke(width = 1.0f))
-                drawCircle(Color(0xCCFB923C), radius = 1.9f, center = Offset(base.x, base.y - 11f))
+                // Shadowed eastern face
+                val darkFace = Path().apply {
+                    moveTo(base.x, base.y - 16f)
+                    lineTo(base.x, base.y + 7f)
+                    lineTo(base.x + 13f, base.y + 7f)
+                    close()
+                }
+                drawPath(litFace, Color(0xDD5A7385))
+                drawPath(darkFace, Color(0xDD263544))
+                drawCircle(Color(0x66FB923C), radius = 4.6f, center = Offset(base.x, base.y - 13f))
+                drawCircle(Color(0xFFFB923C), radius = 2.2f, center = Offset(base.x, base.y - 13f))
+                gNc.drawText(pname, base.x, base.y + 23f, peakLabelPaint)
             }
 
             // Base Central de Buses yard footprint
@@ -655,7 +852,67 @@ private fun GuatemalaDetailCanvas(
                 }
             }
 
-            // City pins with animated selection ring
+            // Animated dashed route arc + moving glowing bus telemetry dot from Capital to selected city
+            val capital = cities.firstOrNull { it.id == "guatemala_city" }
+            if (capital != null && selectedCity.id != capital.id) {
+                val pStart = toMap(capital.x, capital.z)
+                val pEnd = toMap(selectedCity.x, selectedCity.z)
+                val midArc = Offset((pStart.x + pEnd.x) * 0.5f, minOf(pStart.y, pEnd.y) - 34f)
+                val routeArc = Path().apply {
+                    moveTo(pStart.x, pStart.y)
+                    quadraticTo(midArc.x, midArc.y, pEnd.x, pEnd.y)
+                }
+                val activeDash = PathEffect.dashPathEffect(floatArrayOf(10f, 7f), -pulse * 34f)
+                drawPath(routeArc, RouteEmerald.copy(alpha = 0.28f), style = Stroke(width = 7.0f))
+                drawPath(routeArc, RouteEmerald, style = Stroke(width = 2.8f, pathEffect = activeDash))
+                val t = pulse
+                val inv = 1f - t
+                val bx = inv * inv * pStart.x + 2f * inv * t * midArc.x + t * t * pEnd.x
+                val by = inv * inv * pStart.y + 2f * inv * t * midArc.y + t * t * pEnd.y
+                drawCircle(HighwayAmber.copy(alpha = 0.36f), radius = 11f, center = Offset(bx, by))
+                drawCircle(HighwayAmber, radius = 5.2f, center = Offset(bx, by))
+                drawCircle(Color.White, radius = 2.2f, center = Offset(bx, by))
+            }
+
+            // Highway route shields (CA-1, CA-9, CA-2, CA-14)
+            val shieldPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.rgb(254, 240, 138)
+                textSize = 15f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = AndroidPaint.Align.CENTER
+            }
+            val shields = listOf(
+                Triple(-270f, 80f, "CA-1"),
+                Triple(210f, -15f, "CA-9"),
+                Triple(25f, 130f, "CA-2"),
+                Triple(55f, -150f, "CA-14")
+            )
+            for ((sx, sz, code) in shields) {
+                val sp = toMap(sx, sz)
+                drawRoundRect(
+                    color = Color(0xDD081826),
+                    topLeft = Offset(sp.x - 24f, sp.y - 11f),
+                    size = Size(48f, 20f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
+                )
+                drawRoundRect(
+                    color = HighwayAmber.copy(alpha = 0.72f),
+                    topLeft = Offset(sp.x - 24f, sp.y - 11f),
+                    size = Size(48f, 20f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f),
+                    style = Stroke(width = 1.2f)
+                )
+                gNc.drawText(code, sp.x, sp.y + 4.5f, shieldPaint)
+            }
+
+            // City pins with animated selection ring + painted short city labels
+            val cityLabelPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = 18f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = AndroidPaint.Align.CENTER
+                setShadowLayer(4f, 0f, 1f, android.graphics.Color.BLACK)
+            }
             for (c in cities) {
                 val pt = toMap(c.x, c.z)
                 val isSel = c.id == selectedCity.id
@@ -666,11 +923,40 @@ private fun GuatemalaDetailCanvas(
                     else -> QuetzalCyan
                 }
                 if (isSel) {
-                    drawCircle(pinColor.copy(alpha = (1f - pulse) * 0.65f), radius = 12f + pulse * 26f, center = pt, style = Stroke(width = 2.4f))
-                    drawCircle(pinColor.copy(alpha = 0.25f), radius = 20f, center = pt)
+                    val radarRadius = 46f
+                    val sweepDeg = pulse * 360f
+                    val sweepRad = (sweepDeg * kotlin.math.PI / 180.0).toFloat()
+                    drawCircle(
+                        color = QuetzalCyan.copy(alpha = 0.22f),
+                        radius = radarRadius,
+                        center = pt,
+                        style = Stroke(width = 1.2f)
+                    )
+                    drawArc(
+                        color = QuetzalCyan.copy(alpha = 0.16f),
+                        startAngle = sweepDeg - 48f,
+                        sweepAngle = 48f,
+                        useCenter = true,
+                        topLeft = Offset(pt.x - radarRadius, pt.y - radarRadius),
+                        size = Size(radarRadius * 2f, radarRadius * 2f)
+                    )
+                    drawLine(
+                        color = RouteEmerald.copy(alpha = 0.72f),
+                        start = pt,
+                        end = Offset(
+                            pt.x + kotlin.math.cos(sweepRad) * radarRadius,
+                            pt.y + kotlin.math.sin(sweepRad) * radarRadius
+                        ),
+                        strokeWidth = 2.0f,
+                        cap = StrokeCap.Round
+                    )
+                    drawCircle(pinColor.copy(alpha = (1f - pulse) * 0.65f), radius = 12f + pulse * 28f, center = pt, style = Stroke(width = 2.6f))
+                    drawCircle(pinColor.copy(alpha = 0.28f), radius = 21f, center = pt)
                 }
+                drawCircle(Color(0xCC06111B), radius = if (c.id == "base_buses") 13.5f else 11.5f, center = pt)
                 drawCircle(pinColor, radius = if (c.id == "base_buses") 11.5f else 9.5f, center = pt)
                 drawCircle(Color.White, radius = 3.5f, center = pt)
+                gNc.drawText(c.shortName, pt.x, pt.y - 16f, cityLabelPaint)
             }
 
             drawCompassRose(Offset(size.width - 36f, 84f), 19f)
@@ -716,6 +1002,25 @@ private fun GuatemalaDetailCanvas(
                         color = if (sel) dotColor else TextSecondary
                     )
                 }
+            }
+        }
+        // Bottom-right live route telemetry pill (estimated distance & ETA from Capital)
+        val capCity = cities.firstOrNull { it.id == "guatemala_city" }
+        if (capCity != null && selectedCity.id != capCity.id) {
+            val worldDist = hypot(selectedCity.x - capCity.x, selectedCity.z - capCity.z)
+            val estKm = (worldDist * 0.28f).toInt().coerceAtLeast(12)
+            val estMin = (estKm * 1.15f).toInt().coerceAtLeast(18)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .background(Color(0xDD061622), RoundedCornerShape(10.dp))
+                    .border(1.dp, RouteEmerald.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("RUTA ≈ $estKm km", style = MaterialTheme.typography.labelSmall, color = RouteEmerald, fontWeight = FontWeight.Bold)
+                Text("•  ~$estMin min", style = MaterialTheme.typography.labelSmall, color = HighwayAmber, fontWeight = FontWeight.SemiBold)
             }
         }
         Row(

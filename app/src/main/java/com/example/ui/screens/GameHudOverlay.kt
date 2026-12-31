@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,8 +40,11 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WaterDrop
@@ -139,11 +143,17 @@ fun GameHudOverlay(
             .safeDrawingPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        // Cockpit rear-view mirrors when in Interior camera
-        if (hud.playerMode == PlayerMode.DRIVING && hud.cameraMode == CameraMode.COCKPIT && settings.showMirrors) {
+        // Cockpit rear-view mirrors when in Interior camera (hidden when walking the aisle)
+        if (hud.playerMode == PlayerMode.DRIVING && hud.cameraMode == CameraMode.COCKPIT && !hud.inBusAisle && settings.showMirrors) {
+            val activeLivery = com.example.data.model.findGtLivery(settings.gtLiveryId)
+            val mirrorFlankColor = remember(activeLivery.id) {
+                runCatching { Color(android.graphics.Color.parseColor(activeLivery.accentHex)) }
+                    .getOrDefault(Color(0xFF18C5B8))
+            }
             RearViewMirrorHud(
                 isLeft = true,
                 hud = hud,
+                busFlankColor = mirrorFlankColor,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(bottom = 110.dp)
@@ -151,6 +161,7 @@ fun GameHudOverlay(
             RearViewMirrorHud(
                 isLeft = false,
                 hud = hud,
+                busFlankColor = mirrorFlankColor,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(bottom = 110.dp)
@@ -224,6 +235,41 @@ fun GameHudOverlay(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+                if (hud.challengeTitle.isNotBlank() && hud.playerMode != PlayerMode.IN_INTERIOR) {
+                    val totalSec = hud.challengeTimeLeftSec.toInt().coerceAtLeast(0)
+                    val mm = totalSec / 60
+                    val ss = totalSec % 60
+                    val overSpeed = hud.speedKmh > hud.challengeLimitKmh + 4f
+                    val chAccent = if (overSpeed) SignalCrimson else HighwayAmber
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CockpitPanel)
+                            .border(1.2.dp, chAccent.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Default.Speed, contentDescription = null, tint = chAccent, modifier = Modifier.size(13.dp))
+                        Text(
+                            text = "MAX ${hud.challengeLimitKmh} km/h • %02d:%02d".format(mm, ss),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (overSpeed) SignalCrimson else TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                            for (st in 1..3) {
+                                Icon(
+                                    Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = if (st <= hud.challengeStars) HighwayAmber else TextSecondary.copy(alpha = 0.28f),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -469,40 +515,262 @@ fun GameHudOverlay(
 
         // Context Action Glowing Pill (Enter Building, Board Bus, Refuel, Repair, Aduana)
         if (hud.prompt.kind != InteractionKind.NONE) {
-            Button(
-                onClick = { vm.simulation.performContextAction() },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = HighwayAmber,
-                    contentColor = Color(0xFF1E1000)
-                ),
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 84.dp)
                     .height(50.dp)
-                    .border(1.5.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
-                    .testTag("context_action_button")
-            ) {
-                Icon(Icons.Default.TouchApp, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Column {
-                    Text(
-                        text = hud.prompt.label + if (hud.prompt.cost > 0) " (Q${hud.prompt.cost})" else "",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(HighwayAmber, Color(0xFFF59E0B))
+                        )
                     )
-                    if (hud.prompt.detail.isNotBlank()) {
-                        Text(hud.prompt.detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.78f), RoundedCornerShape(14.dp))
+                    .clickable { vm.simulation.performContextAction() }
+                    .padding(horizontal = 16.dp)
+                    .testTag("context_action_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x331E1000)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.TouchApp, contentDescription = null, tint = Color(0xFF1E1000), modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text(
+                            text = hud.prompt.label + if (hud.prompt.cost > 0) " (Q${hud.prompt.cost})" else "",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFF1E1000),
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        if (hud.prompt.detail.isNotBlank()) {
+                            Text(hud.prompt.detail, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = Color(0xFF2E1A00))
+                        }
                     }
                 }
             }
         }
 
-        // Bottom Area: Driving Controls OR On-Foot / Interior Controls
-        if (hud.playerMode == PlayerMode.DRIVING) {
-            DrivingBottomControls(hud, settings, vm, modifier = Modifier.align(Alignment.BottomCenter))
-        } else {
-            OnFootBottomControls(hud, vm, modifier = Modifier.align(Alignment.BottomCenter))
+        // Subtle ayudante callout pill when collecting fares
+        if (hud.ayudanteCallout.isNotBlank() && hud.playerMode == PlayerMode.DRIVING) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (hud.prompt.kind != InteractionKind.NONE) 142.dp else 132.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xE80A231A))
+                    .border(1.2.dp, RouteEmerald.copy(alpha = 0.75f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Default.Payments, contentDescription = null, tint = RouteEmerald, modifier = Modifier.size(14.dp))
+                Text(
+                    text = "Ayudante: ${hud.ayudanteCallout}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = RouteEmerald,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Live Diesel Engine Telemetry Card when the hood is open
+        AnimatedVisibility(
+            visible = hud.hoodOpen && hud.playerMode == PlayerMode.DRIVING && !hud.inBusAisle && !isPaused,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 96.dp)
+        ) {
+            val rpmVal = (650f + hud.rpmRatio * 2050f).toInt().coerceIn(650, 2900)
+            val boostRatio = (hud.turboBoostBar / 2.2f).coerceIn(0f, 1f)
+            val tempColor = when {
+                hud.engineTempC >= 104 -> SignalCrimson
+                hud.engineTempC >= 98 -> HighwayAmber
+                else -> RouteEmerald
+            }
+            val boostText = "%.1f bar".format(java.util.Locale.US, hud.turboBoostBar)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xEB0A1420), Color(0xEB101C2C), Color(0xEB0A1420))
+                        )
+                    )
+                    .border(1.4.dp, Color(0xFFFB923C).copy(alpha = 0.78f), RoundedCornerShape(16.dp))
+                    .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                    .testTag("engine_telemetry_card"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "CUMMINS ISB 6.7 / DT466",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.5.sp),
+                        color = Color(0xFFFB923C),
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "I6 TURBODIÉSEL • COMMON-RAIL",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                }
+
+                // RPM readout
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "$rpmVal",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (rpmVal > 2250) SignalCrimson else TextPrimary,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "RPM",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp),
+                        color = TextSecondary
+                    )
+                }
+
+                // Turbo Boost gauge
+                Column(
+                    modifier = Modifier.width(74.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "TURBO",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp),
+                            color = QuetzalCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = boostText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0x55223448))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(boostRatio.coerceAtLeast(0.04f))
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(QuetzalCyan, HighwayAmber, Color(0xFFFB923C))
+                                    )
+                                )
+                        )
+                    }
+                }
+
+                // Engine Temp
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "${hud.engineTempC}°C",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tempColor,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "TEMP",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp),
+                        color = TextSecondary
+                    )
+                }
+
+                // Jake Brake quick status pill (48dp touch target height)
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (hud.jakeBrakeOn) Color(0x44F97316) else Color(0x331E2E3F))
+                        .border(
+                            1.dp,
+                            if (hud.jakeBrakeOn) Color(0xFFFB923C) else GlassBorder,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable { vm.simulation.toggleJakeBrake() }
+                        .padding(horizontal = 8.dp)
+                        .testTag("telemetry_jake_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (hud.jakeBrakeOn) "ON" else "OFF",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = if (hud.jakeBrakeOn) Color(0xFFFB923C) else TextSecondary,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "JAKE",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp),
+                            color = TextSecondary
+                        )
+                    }
+                }
+
+                // Close hood button (48dp touch target)
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0x55C8102E))
+                        .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+                        .clickable { vm.simulation.toggleHood() }
+                        .padding(horizontal = 10.dp)
+                        .testTag("close_hood_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "CERRAR\nCAPÓ",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, lineHeight = 10.sp),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+
+        // Bottom Area: Driving Controls OR Bus Aisle OR On-Foot / Interior Controls
+        when {
+            hud.playerMode == PlayerMode.DRIVING && hud.inBusAisle ->
+                BusAisleBottomControls(hud, vm, modifier = Modifier.align(Alignment.BottomCenter))
+            hud.playerMode == PlayerMode.DRIVING ->
+                DrivingBottomControls(hud, settings, vm, modifier = Modifier.align(Alignment.BottomCenter))
+            else ->
+                OnFootBottomControls(hud, vm, modifier = Modifier.align(Alignment.BottomCenter))
         }
 
         // Pause Overlay Dialog
@@ -515,69 +783,92 @@ fun GameHudOverlay(
             ) {
                 Column(
                     modifier = Modifier
-                        .width(340.dp)
+                        .width(356.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xF2121D2B), Color(0xF6090F17))
+                                listOf(Color(0xF5132030), Color(0xFA080E16))
                             )
                         )
-                        .border(1.5.dp, QuetzalCyan.copy(alpha = 0.65f), RoundedCornerShape(22.dp))
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .border(1.5.dp, QuetzalCyan.copy(alpha = 0.65f), RoundedCornerShape(22.dp)),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("SIMULADOR EN PAUSA", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
-                    Text(hud.nearestCityName, style = MaterialTheme.typography.bodyMedium, color = QuetzalCyan)
-                    Row(
+                    // Flagship cyan-to-amber top accent bar
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0x880B141E))
-                            .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                            .height(4.dp)
+                            .background(Brush.horizontalGradient(listOf(QuetzalCyan, HighwayAmber)))
+                    )
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Q$credits", style = MaterialTheme.typography.labelMedium, color = HighwayAmber, fontWeight = FontWeight.Bold)
-                            Text("SALDO", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                        Text("SIMULADOR EN PAUSA", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
+                        Text(hud.nearestCityName, style = MaterialTheme.typography.bodyMedium, color = QuetzalCyan)
+                        val healthPct = ((1f - hud.damageRatio) * 100f).toInt().coerceIn(0, 100)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x880B141E))
+                                .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Q$credits", style = MaterialTheme.typography.labelMedium, color = HighwayAmber, fontWeight = FontWeight.Bold)
+                                Text("SALDO", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("${(hud.fuelRatio * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = if (hud.fuelRatio < 0.25f) SignalCrimson else RouteEmerald, fontWeight = FontWeight.Bold)
+                                Text("DIÉSEL", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("$healthPct%", style = MaterialTheme.typography.labelMedium, color = if (healthPct < 55) SignalCrimson else RouteEmerald, fontWeight = FontWeight.Bold)
+                                Text("BUS", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("${hud.passengerCount}", style = MaterialTheme.typography.labelMedium, color = QuetzalCyan, fontWeight = FontWeight.Bold)
+                                Text("PASAJ.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(hud.weather.label.take(6).uppercase(), style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
+                                Text("CLIMA", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                            }
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${(hud.fuelRatio * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = if (hud.fuelRatio < 0.25f) SignalCrimson else RouteEmerald, fontWeight = FontWeight.Bold)
-                            Text("DIÉSEL", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                        Button(
+                            onClick = { vm.setPaused(false) },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RouteEmerald, contentColor = Color(0xFF041A0C))
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("CONTINUAR", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${hud.passengerCount}", style = MaterialTheme.typography.labelMedium, color = QuetzalCyan, fontWeight = FontWeight.Bold)
-                            Text("PASAJ.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { vm.navigateTo(GameScreen.GARAGE) },
+                                border = BorderStroke(1.dp, QuetzalCyan.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) { Text("GARAJE", style = MaterialTheme.typography.labelMedium, color = TextPrimary) }
+                            OutlinedButton(
+                                onClick = { vm.navigateTo(GameScreen.SETTINGS) },
+                                border = BorderStroke(1.dp, GlassBorder),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) { Text("AJUSTES", style = MaterialTheme.typography.labelMedium, color = TextPrimary) }
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(hud.weather.label.take(6).uppercase(), style = MaterialTheme.typography.labelMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
-                            Text("CLIMA", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TextSecondary)
-                        }
-                    }
-                    Button(
-                        onClick = { vm.setPaused(false) },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = RouteEmerald, contentColor = Color(0xFF041A0C))
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("CONTINUAR", style = MaterialTheme.typography.labelLarge)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
-                            onClick = { vm.navigateTo(GameScreen.GARAGE) },
-                            modifier = Modifier.weight(1f).height(48.dp)
-                        ) { Text("GARAJE", style = MaterialTheme.typography.labelMedium) }
-                        OutlinedButton(
-                            onClick = { vm.navigateTo(GameScreen.SETTINGS) },
-                            modifier = Modifier.weight(1f).height(48.dp)
-                        ) { Text("AJUSTES", style = MaterialTheme.typography.labelMedium) }
+                            onClick = { vm.navigateTo(GameScreen.MENU) },
+                            border = BorderStroke(1.dp, HighwayAmber.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) { Text("MENÚ PRINCIPAL", style = MaterialTheme.typography.labelMedium, color = HighwayAmber) }
                     }
-                    OutlinedButton(
-                        onClick = { vm.navigateTo(GameScreen.MENU) },
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) { Text("MENÚ PRINCIPAL", style = MaterialTheme.typography.labelMedium, color = HighwayAmber) }
                 }
             }
         }
@@ -692,6 +983,98 @@ private fun DrivingBottomControls(
                         contentDescription = "Claxon",
                         tint = if (hud.hornActive) Color(0xFF1F1100) else TextPrimary,
                         modifier = Modifier.size(22.dp)
+                    )
+                }
+                // Step into the bus center aisle to collect fares
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (hud.uncollectedFares > 0) HighwayAmber.copy(alpha = 0.24f) else CockpitPanel
+                        )
+                        .border(
+                            1.5.dp,
+                            if (hud.uncollectedFares > 0) HighwayAmber else GlassBorder,
+                            RoundedCornerShape(50)
+                        )
+                        .clickable { vm.simulation.toggleBusAisle() }
+                        .padding(horizontal = 9.dp)
+                        .testTag("aisle_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(Icons.Default.Payments, contentDescription = "Pasar al pasillo", tint = if (hud.uncollectedFares > 0) HighwayAmber else TextPrimary, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = if (hud.uncollectedFares > 0) "${hud.uncollectedFares}" else "PASILLO",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hud.uncollectedFares > 0) HighwayAmber else TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                // Toggle Ayudante (cobrador) onboard
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (hud.hasAyudante) RouteEmerald.copy(alpha = 0.24f) else CockpitPanel)
+                        .border(1.5.dp, if (hud.hasAyudante) RouteEmerald else GlassBorder, RoundedCornerShape(50))
+                        .clickable { vm.simulation.toggleAyudante() }
+                        .padding(horizontal = 9.dp)
+                        .testTag("ayudante_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(Icons.Default.People, contentDescription = "Ayudante cobrador", tint = if (hud.hasAyudante) RouteEmerald else TextSecondary, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = if (hud.hasAyudante) "AYUD. ON" else "AYUD.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hud.hasAyudante) RouteEmerald else TextSecondary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                // Toggle open hood / inspect spinning 3D Cummins ISB 6.7 / DT466 engine bay
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (hud.hoodOpen) HighwayAmber.copy(alpha = 0.26f) else CockpitPanel)
+                        .border(1.5.dp, if (hud.hoodOpen) HighwayAmber else GlassBorder, RoundedCornerShape(50))
+                        .clickable { vm.simulation.toggleHood() }
+                        .padding(horizontal = 9.dp)
+                        .testTag("hood_engine_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = if (hud.hoodOpen) "MOTOR ${hud.engineTempC}°" else "MOTOR",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hud.hoodOpen) HighwayAmber else TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                // Toggle Jacobs Engine Brake (Jake Brake) for steep mountain descents
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (hud.jakeBrakeOn) Color(0x44EF4444) else CockpitPanel)
+                        .border(1.5.dp, if (hud.jakeBrakeOn) Color(0xFFEF4444) else GlassBorder, RoundedCornerShape(50))
+                        .clickable { vm.simulation.toggleJakeBrake() }
+                        .padding(horizontal = 9.dp)
+                        .testTag("jake_brake_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = if (hud.jakeBrakeOn) "JAKE ON" else "JAKE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hud.jakeBrakeOn) Color(0xFFFCA5A5) else TextSecondary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
                 // Exit Bus to walk as 3D Driver!
@@ -879,12 +1262,14 @@ private fun DrivingBottomControls(
                             contentAlignment = Alignment.Center
                         ) { Text("-", style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Bold) }
                     }
+                    val gearTop = if (hud.gear.label == "R") SignalCrimson else QuetzalCyan
+                    val gearBot = if (hud.gear.label == "R") Color(0xFF991B1B) else Color(0xFF0891B2)
                     Box(
                         modifier = Modifier
                             .size(width = 38.dp, height = 38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (hud.gear.label == "R") SignalCrimson else QuetzalCyan)
-                            .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .background(Brush.verticalGradient(listOf(gearTop, gearBot)))
+                            .border(1.2.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
                             .testTag("gear_badge"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1033,6 +1418,127 @@ private fun OnFootBottomControls(
                         Text("SUBIR", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = Color(0xFF041A0C), fontWeight = FontWeight.Bold)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BusAisleBottomControls(
+    hud: HudSnapshot,
+    vm: SimViewModel,
+    modifier: Modifier = Modifier
+) {
+    val fareQ = if (hud.challengeLimitKmh >= 75) 10 else 8
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        VirtualJoystick(
+            onMove = { x, y ->
+                vm.controls.joyX = x
+                vm.controls.joyY = y
+            }
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xEE2B1014), CockpitPanel)))
+                .border(1.2.dp, HighwayAmber.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "PASILLO DEL AUTOBÚS",
+                style = MaterialTheme.typography.labelSmall,
+                color = HighwayAmber,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Pendientes: ${hud.uncollectedFares} • Cobrado: Q${hud.fareEarnedQ}",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextPrimary
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            // Manual fare collection button
+            Row(
+                modifier = Modifier
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (hud.uncollectedFares > 0)
+                            Brush.horizontalGradient(listOf(HighwayAmber, Color(0xFFF59E0B)))
+                        else
+                            Brush.horizontalGradient(listOf(Color(0xFF28303B), Color(0xFF1A222D)))
+                    )
+                    .border(1.5.dp, if (hud.uncollectedFares > 0) Color.White.copy(alpha = 0.8f) else GlassBorder, RoundedCornerShape(50))
+                    .clickable(enabled = hud.uncollectedFares > 0) { vm.simulation.collectManualFare() }
+                    .padding(horizontal = 14.dp)
+                    .testTag("collect_fare_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.Default.Payments,
+                    contentDescription = "Cobrar pasaje",
+                    tint = if (hud.uncollectedFares > 0) Color(0xFF1E1000) else TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = if (hud.uncollectedFares > 0) "COBRAR Q$fareQ" else "PAGADO",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (hud.uncollectedFares > 0) Color(0xFF1E1000) else TextSecondary,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            // Ayudante toggle
+            Row(
+                modifier = Modifier
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (hud.hasAyudante) RouteEmerald.copy(alpha = 0.25f) else CockpitPanel)
+                    .border(1.5.dp, if (hud.hasAyudante) RouteEmerald else GlassBorder, RoundedCornerShape(50))
+                    .clickable { vm.simulation.toggleAyudante() }
+                    .padding(horizontal = 12.dp)
+                    .testTag("toggle_ayudante_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    Icons.Default.People,
+                    contentDescription = "Activar ayudante",
+                    tint = if (hud.hasAyudante) RouteEmerald else TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = if (hud.hasAyudante) "AYUDANTE" else "SIN AYUD.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hud.hasAyudante) RouteEmerald else TextSecondary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Return to driver seat
+            Row(
+                modifier = Modifier
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(QuetzalCyan, Color(0xFF0E9F9A))))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(50))
+                    .clickable { vm.simulation.toggleBusAisle() }
+                    .padding(horizontal = 14.dp)
+                    .testTag("return_wheel_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Default.DirectionsBus, contentDescription = "Volver al volante", tint = Color(0xFF041A19), modifier = Modifier.size(20.dp))
+                Text("VOLANTE", style = MaterialTheme.typography.labelMedium, color = Color(0xFF041A19), fontWeight = FontWeight.ExtraBold)
             }
         }
     }

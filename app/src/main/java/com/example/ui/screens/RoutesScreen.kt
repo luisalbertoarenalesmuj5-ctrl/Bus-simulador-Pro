@@ -70,6 +70,7 @@ fun RoutesScreen(
     cities: List<CityDef>,
     credits: Int,
     onStartMission: (RouteContract) -> Unit,
+    onQuickChallenge: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -114,18 +115,38 @@ fun RoutesScreen(
                     Text("Selecciona una ruta para iniciar con pasajeros, GPS y recompensa", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = CockpitPanel,
-                modifier = Modifier.border(1.dp, HighwayAmber.copy(alpha = 0.55f), RoundedCornerShape(50))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onQuickChallenge != null) {
+                    Row(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Brush.horizontalGradient(listOf(SignalCrimson, HighwayAmber)))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(50))
+                            .clickable { onQuickChallenge() }
+                            .padding(horizontal = 14.dp)
+                            .testTag("quick_challenge_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Iniciar desafío CA-1", tint = Color(0xFF1E0A00), modifier = Modifier.size(18.dp))
+                        Text("DESAFÍO CA-1", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1E0A00))
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = CockpitPanel,
+                    modifier = Modifier.border(1.dp, HighwayAmber.copy(alpha = 0.55f), RoundedCornerShape(50))
                 ) {
-                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = HighwayAmber, modifier = Modifier.size(16.dp))
-                    Text("Q$credits", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = HighwayAmber)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = HighwayAmber, modifier = Modifier.size(16.dp))
+                        Text("Q$credits", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = HighwayAmber)
+                    }
                 }
             }
         }

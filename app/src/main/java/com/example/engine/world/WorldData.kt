@@ -371,6 +371,45 @@ class GuatemalaWorld(val cities: List<CityDef>) {
             crosswalks += CrosswalkDef("${id}_ns_w", pos.first - d, pos.second, "EW", rw, id)
             crosswalks += CrosswalkDef("${id}_ns_e", pos.first + d, pos.second, "EW", rw, id)
         }
+        sanitizeSidewalks()
+    }
+
+    private fun sanitizeSidewalks() {
+        val clean = mutableListOf<SidewalkSeg>()
+        for (sw in sidewalks) {
+            val dx = sw.x2 - sw.x1
+            val dz = sw.z2 - sw.z1
+            val len = sqrt(dx * dx + dz * dz)
+            if (len < 10f) continue
+            val steps = (len / 1.5f).toInt().coerceAtLeast(2)
+            var runStart = -1
+            for (i in 0..steps) {
+                val t = i.toFloat() / steps
+                val px = sw.x1 + dx * t
+                val pz = sw.z1 + dz * t
+                val ok = roadClearance(px, pz) >= 0.85f
+                if (ok && runStart < 0) {
+                    runStart = i
+                } else if ((!ok || i == steps) && runStart >= 0) {
+                    val endIdx = if (ok) i else i - 1
+                    if (endIdx > runStart) {
+                        val t0 = runStart.toFloat() / steps
+                        val t1 = endIdx.toFloat() / steps
+                        val sx = sw.x1 + dx * t0
+                        val sz = sw.z1 + dz * t0
+                        val ex = sw.x1 + dx * t1
+                        val ez = sw.z1 + dz * t1
+                        val segLen = sqrt((ex - sx) * (ex - sx) + (ez - sz) * (ez - sz))
+                        if (segLen >= 10f) {
+                            clean += SidewalkSeg(sx, sz, ex, ez, sw.width, sw.cityId)
+                        }
+                    }
+                    runStart = -1
+                }
+            }
+        }
+        sidewalks.clear()
+        sidewalks.addAll(clean)
     }
 
     private fun buildVolcanoes() {
@@ -1250,7 +1289,7 @@ class GuatemalaWorld(val cities: List<CityDef>) {
         return false
     }
 
-    fun resolveCircleCollision(x: Float, z: Float, radius: Float): FloatArray {
+    fun resolveCircleCollision(x: Float, z: Float, radius: Float, includeProps: Boolean = true): FloatArray {
         var outX = x.coerceIn(-580f, 540f)
         var outZ = z.coerceIn(-380f, 520f)
         var collided = false
@@ -1275,7 +1314,79 @@ class GuatemalaWorld(val cities: List<CityDef>) {
                     outX += (dx / dist) * push
                     outZ += (dz / dist) * push
                 } else {
-                    outZ = c.cz + c.hd + radius
+                    // Deep penetration fallback: push out along the shortest box axis!
+                    val penLeft = (outX - (c.cx - c.hw))
+                    val penRight = ((c.cx + c.hw) - outX)
+                    val penTop = (outZ - (c.cz - c.hd))
+                    val penBottom = ((c.cz + c.hd) - outZ)
+                    val minPen = minOf(penLeft, penRight, penTop, penBottom)
+                    when (minPen) {
+                        penLeft -> outX = c.cx - c.hw - radius
+                        penRight -> outX = c.cx + c.hw + radius
+                        penTop -> outZ = c.cz - c.hd - radius
+                        else -> outZ = c.cz + c.hd + radius
+                    }
+                }
+            }
+        }
+
+        if (includeProps) {
+            val treeR = radius + 0.55f
+            val treeRSq = treeR * treeR
+            for (t in trees) {
+                val dx = outX - t.x
+                if (abs(dx) >= treeR) continue
+                val dz = outZ - t.z
+                if (abs(dz) >= treeR) continue
+                val dSq = dx * dx + dz * dz
+                if (dSq < treeRSq) {
+                    collided = true
+                    val d = sqrt(dSq)
+                    if (d > 0.001f) {
+                        val push = treeR - d
+                        outX += (dx / d) * push
+                        outZ += (dz / d) * push
+                    } else {
+                        outX += treeR
+                    }
+                }
+            }
+            val poleR = radius + 0.28f
+            val poleRSq = poleR * poleR
+            for (l in lamps) {
+                val dx = outX - l.x
+                if (abs(dx) >= poleR) continue
+                val dz = outZ - l.z
+                if (abs(dz) >= poleR) continue
+                val dSq = dx * dx + dz * dz
+                if (dSq < poleRSq) {
+                    collided = true
+                    val d = sqrt(dSq)
+                    if (d > 0.001f) {
+                        val push = poleR - d
+                        outX += (dx / d) * push
+                        outZ += (dz / d) * push
+                    } else {
+                        outX += poleR
+                    }
+                }
+            }
+            for (s in signs) {
+                val dx = outX - s.x
+                if (abs(dx) >= poleR) continue
+                val dz = outZ - s.z
+                if (abs(dz) >= poleR) continue
+                val dSq = dx * dx + dz * dz
+                if (dSq < poleRSq) {
+                    collided = true
+                    val d = sqrt(dSq)
+                    if (d > 0.001f) {
+                        val push = poleR - d
+                        outX += (dx / d) * push
+                        outZ += (dz / d) * push
+                    } else {
+                        outX += poleR
+                    }
                 }
             }
         }

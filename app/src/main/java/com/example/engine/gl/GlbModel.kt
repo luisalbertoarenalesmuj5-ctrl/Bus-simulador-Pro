@@ -33,7 +33,9 @@ data class GlbMaterialInfo(
     val isSirenBlue: Boolean = false,
     val isCabinLight: Boolean = false,
     val isScreenOrSign: Boolean = false,
-    val isLiveryBody: Boolean = false
+    val isLiveryBody: Boolean = false,
+    val isGlass: Boolean = false,
+    val isInteriorTrim: Boolean = false
 )
 
 class GlbPrimitive(
@@ -88,7 +90,10 @@ class GlbPrimitive(
         blinkActive: Boolean = false,
         liveryTint: FloatArray? = null,
         sirenRedOn: Boolean = false,
-        sirenBlueOn: Boolean = false
+        sirenBlueOn: Boolean = false,
+        glassAlphaOverride: Float? = null,
+        interiorLightBoost: Float = 0f,
+        interiorRedOverride: Boolean = false
     ) {
         if (indexCount <= 0) return
 
@@ -96,8 +101,23 @@ class GlbPrimitive(
         GLES20.glUniformMatrix4fv(shader.uModel, 1, false, modelMatrix, 0)
         GLES20.glUniformMatrix4fv(shader.uMvp, 1, false, mvpMatrix, 0)
 
-        val useTex = material.textureId != 0
-        if (material.isLiveryBody && liveryTint != null) {
+        var useTex = material.textureId != 0
+        val matOverrideRgb: FloatArray? = if (interiorRedOverride) {
+            when (material.name) {
+                "Lining", "Cream", "Trim", "Livery_Vintage" -> floatArrayOf(0.76f, 0.05f, 0.07f)
+                "Headliner", "Wood", "Wood_Pole" -> floatArrayOf(0.68f, 0.045f, 0.065f)
+                "Lining_Dark", "Green_Deep", "Navy" -> floatArrayOf(0.50f, 0.03f, 0.045f)
+                "Seat_Green", "Seat_Brown" -> floatArrayOf(0.72f, 0.05f, 0.07f)
+                "Grab", "Grab_Steel", "Rail_Brass", "Chrome", "Steel", "Lens_Dim", "Plate_Back", "Pedal" -> floatArrayOf(0.80f, 0.06f, 0.08f)
+                "Light" -> floatArrayOf(0.92f, 0.14f, 0.16f)
+                else -> null
+            }
+        } else null
+
+        if (matOverrideRgb != null) {
+            useTex = false
+            GLES20.glUniform3f(shader.uColorTint, matOverrideRgb[0], matOverrideRgb[1], matOverrideRgb[2])
+        } else if (material.isLiveryBody && liveryTint != null) {
             // Preserve textures/details on buses while letting solid Paint cars match traffic colors cleanly
             val blend = if (useTex) 0.52f else 0.88f
             val r = VecMath.lerp(material.baseR, liveryTint[0], blend)
@@ -108,7 +128,12 @@ class GlbPrimitive(
             GLES20.glUniform3f(shader.uColorTint, material.baseR, material.baseG, material.baseB)
         }
 
-        GLES20.glUniform1f(shader.uAlpha, material.alpha)
+        val effectiveAlpha = if (material.isGlass && glassAlphaOverride != null) {
+            minOf(material.alpha, glassAlphaOverride)
+        } else {
+            material.alpha
+        }
+        GLES20.glUniform1f(shader.uAlpha, effectiveAlpha)
         GLES20.glUniform1f(shader.uUseTex, if (useTex) 1f else 0f)
 
         val emissive = when {
@@ -118,9 +143,10 @@ class GlbPrimitive(
             material.isTurnAmber -> if (blinkActive) 1.0f else 0.08f
             material.isHeadlight -> if (lightsOn) 1.0f else 0.16f
             material.isScreenOrSign -> 0.85f
-            material.isCabinLight -> if (lightsOn || nightFactor > 0.4f) 0.92f else 0.25f
+            material.isCabinLight -> if (lightsOn || nightFactor > 0.4f) 0.96f else 0.42f
             material.isLamp -> 0.35f + nightFactor * 0.65f
             material.hasEmissive -> (0.35f + nightFactor * 0.62f) * material.emissiveStrength
+            material.isInteriorTrim && interiorLightBoost > 0f -> interiorLightBoost.coerceAtMost(0.18f)
             else -> 0f
         }
         GLES20.glUniform1f(shader.uEmissive, emissive.coerceIn(0f, 1f))
@@ -212,6 +238,10 @@ class GlbModel(
         liveryTint: FloatArray? = null,
         sirenRedOn: Boolean = false,
         sirenBlueOn: Boolean = false,
+        hideNodeName: String? = null,
+        glassAlphaOverride: Float? = null,
+        interiorLightBoost: Float = 0f,
+        interiorRedOverride: Boolean = false,
         nodeAnimProvider: ((String, FloatArray) -> Unit)? = null
     ) {
         Matrix.setIdentityM(scratchModel, 0)
@@ -239,18 +269,32 @@ class GlbModel(
         for (i in nodes.indices) {
             val node = nodes[i]
             if (!node.hasMesh || node.opaquePrimitives.isEmpty()) continue
+            if (hideNodeName != null && node.name == hideNodeName) continue
             val nm = worldNodeMats[i]
             for (p in node.opaquePrimitives) {
-                p.draw(shader, nm, vpMatrix, scratchMvp, nightFactor, lightsOn, braking, blinkActive, liveryTint, sirenRedOn, sirenBlueOn)
+                p.draw(
+                    shader, nm, vpMatrix, scratchMvp, nightFactor,
+                    lightsOn, braking, blinkActive, liveryTint, sirenRedOn, sirenBlueOn,
+                    glassAlphaOverride = glassAlphaOverride,
+                    interiorLightBoost = interiorLightBoost,
+                    interiorRedOverride = interiorRedOverride
+                )
             }
         }
         // Second pass: all alpha-blended glass/lenses
         for (i in nodes.indices) {
             val node = nodes[i]
             if (!node.hasMesh || node.blendPrimitives.isEmpty()) continue
+            if (hideNodeName != null && node.name == hideNodeName) continue
             val nm = worldNodeMats[i]
             for (p in node.blendPrimitives) {
-                p.draw(shader, nm, vpMatrix, scratchMvp, nightFactor, lightsOn, braking, blinkActive, liveryTint, sirenRedOn, sirenBlueOn)
+                p.draw(
+                    shader, nm, vpMatrix, scratchMvp, nightFactor,
+                    lightsOn, braking, blinkActive, liveryTint, sirenRedOn, sirenBlueOn,
+                    glassAlphaOverride = glassAlphaOverride,
+                    interiorLightBoost = interiorLightBoost,
+                    interiorRedOverride = interiorRedOverride
+                )
             }
         }
     }
@@ -416,7 +460,11 @@ class GlbModel(
                     isSirenBlue = lower == "lightblue",
                     isCabinLight = lower == "light",
                     isScreenOrSign = lower == "screens" || lower == "signs" || lower.contains("dest"),
-                    isLiveryBody = lower.startsWith("livery_") || lower == "roof_white" || lower == "white_gloss" || lower == "yellow" || lower == "paint"
+                    isLiveryBody = lower.startsWith("livery_") || lower == "roof_white" || lower == "white_gloss" || lower == "yellow" || lower == "paint",
+                    isGlass = isGlassMat,
+                    isInteriorTrim = lower.startsWith("seat_") || lower == "headliner" || lower == "lining" ||
+                        lower == "lining_dark" || lower == "floor" || lower == "wood" || lower == "wood_pole" ||
+                        lower == "trim" || lower == "cream" || lower == "rail_brass" || lower.startsWith("grab")
                 )
             }
 

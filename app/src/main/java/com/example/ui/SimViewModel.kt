@@ -134,6 +134,12 @@ class SimViewModel(application: Application) : AndroidViewModel(application) {
             override fun onGarageOpened() {
                 navigateTo(GameScreen.GARAGE)
             }
+
+            override fun onFareCollected(amount: Int, passengerCount: Int) {
+                viewModelScope.launch {
+                    repo.addCreditsAndXp(creditsDelta = amount, xpDelta = 2, kmDelta = 0f, passengersDelta = passengerCount)
+                }
+            }
         }
 
         simulation = SimWorldSimulation(world, controls, audio, callbacks)
@@ -221,6 +227,34 @@ class SimViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectGtLivery(presetId: String) {
+        val preset = com.example.data.model.findGtLivery(presetId)
+        viewModelScope.launch {
+            repo.updateSettings { it.copy(gtLiveryId = preset.id) }
+            val ob = ownedBuses.value.firstOrNull { it.busId == "chicken_quetzal" }
+            if (ob != null) {
+                repo.customizeBus("chicken_quetzal", preset.primaryHex, preset.accentHex, ob.interiorTheme)
+            }
+            audio.triggerChime()
+            _lastToast.value = "Librea ${preset.name} (${preset.route}) aplicada"
+        }
+    }
+
+    fun toggleGtModPart(part: String) {
+        viewModelScope.launch {
+            repo.updateSettings { s ->
+                when (part) {
+                    "rack" -> s.copy(gtRackEnabled = !s.gtRackEnabled)
+                    "exhaust" -> s.copy(gtExhaustEnabled = !s.gtExhaustEnabled)
+                    "bullbar" -> s.copy(gtBullbarEnabled = !s.gtBullbarEnabled)
+                    "neon" -> s.copy(gtNeonEnabled = !s.gtNeonEnabled)
+                    else -> s
+                }
+            }
+            audio.triggerChime()
+        }
+    }
+
     fun upgradeActiveBus(busId: String, isEngine: Boolean) {
         viewModelScope.launch {
             val ob = ownedBuses.value.firstOrNull { it.busId == busId } ?: return@launch
@@ -242,6 +276,19 @@ class SimViewModel(application: Application) : AndroidViewModel(application) {
         val state = ActiveMissionState(contract = contract, originCity = origin, destinationCity = dest)
         _activeMission.value = state
         simulation.startMission(state)
+        navigateTo(GameScreen.PLAYING)
+    }
+
+    fun startQuickChallenge() {
+        val contract = missions.firstOrNull { it.id == "r_expreso_ca1" }
+            ?: missions.firstOrNull { it.id == "r_desafio_cumbres" }
+            ?: missions.firstOrNull()
+            ?: return
+        val origin = config.getCity(contract.originId)
+        val dest = config.getCity(contract.destinationId)
+        val state = ActiveMissionState(contract = contract, originCity = origin, destinationCity = dest)
+        _activeMission.value = state
+        simulation.startQuickHighwayChallenge(state)
         navigateTo(GameScreen.PLAYING)
     }
 

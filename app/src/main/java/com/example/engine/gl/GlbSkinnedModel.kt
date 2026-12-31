@@ -124,23 +124,33 @@ class SkinnedShaderProgram {
                 vec3 l = normalize(uLightDir);
                 vec3 viewDir = normalize(uCameraPos - vWorldPos);
 
-                // Warm subsurface-style wrap diffuse so skin and clothing shade softly and naturally
-                float ndlWrap = clamp((dot(n, l) + 0.30) / 1.30, 0.0, 1.0);
+                // Warm subsurface-style wrap diffuse + soft terminator skin scatter + opposite sky fill
+                float ndlRaw = dot(n, l);
+                float ndlWrap = clamp((ndlRaw + 0.38) / 1.38, 0.0, 1.0);
+                float terminator = exp(-pow(ndlRaw * 3.0, 2.0)) * 0.16;
+                float oppFill = max(-ndlRaw, 0.0) * 0.22;
                 float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-                vec3 ambient = uAmbientColor * mix(vec3(0.62, 0.58, 0.54), vec3(1.02, 1.06, 1.14), hemi);
-                vec3 lit = baseColor * (ambient + uLightColor * ndlWrap * 1.04);
+                float footAo = mix(0.70, 1.0, smoothstep(0.0, 0.48, vWorldPos.y));
+                vec3 ambient = uAmbientColor * mix(vec3(0.58, 0.53, 0.48), vec3(1.06, 1.12, 1.22), hemi);
+                vec3 fillTint = mix(uFogColor, vec3(0.60, 0.78, 0.98), 0.45);
+                vec3 sssTint = vec3(1.08, 0.80, 0.68) * uLightColor * terminator;
+                vec3 lit = baseColor * footAo * (ambient + uLightColor * ndlWrap * 1.15 + sssTint + fillTint * oppFill * hemi);
 
-                // Subtle skin/hair/fabric specular sheen
+                // Dual specular sheen for hair, eyes/skin highlights, and leather/uniform trims
                 vec3 halfVec = normalize(l + viewDir);
-                float sheen = pow(max(dot(n, halfVec), 0.0), 16.0) * 0.14 * ndlWrap;
+                float ndh = max(dot(n, halfVec), 0.0);
+                float sheen = (pow(ndh, 28.0) * 0.28 + pow(ndh, 9.0) * 0.08) * ndlWrap;
                 lit += uLightColor * sheen;
 
-                // Soft Fresnel rim backlight so human silhouettes read cleanly in 3D
-                float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
-                lit += mix(uFogColor, uLightColor, 0.35) * fresnel * 0.24 * hemi;
+                // Crisp Fresnel rim backlight so 3D characters stand out cleanly in daylight & dusk
+                float fres = 1.0 - max(dot(n, viewDir), 0.0);
+                float fresnel = fres * fres * fres;
+                lit += mix(uFogColor, uLightColor * vec3(1.14, 0.94, 0.76), 0.46) * fresnel * 0.40 * hemi;
 
-                // ACES Filmic tone mapping
-                lit = acesHuman(lit * 1.06);
+                // ACES Filmic tone mapping with crisp natural saturation
+                lit = acesHuman(lit * 1.10);
+                float hLum = dot(lit, vec3(0.299, 0.587, 0.114));
+                lit = clamp(mix(vec3(hLum), lit, 1.09), 0.0, 1.0);
 
                 float dist = length(vWorldPos - uCameraPos);
                 float fogFactor = clamp((dist - uFogStart) / max(uFogEnd - uFogStart, 1.0), 0.0, 1.0);

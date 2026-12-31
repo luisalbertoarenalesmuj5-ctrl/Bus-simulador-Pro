@@ -32,6 +32,11 @@ class SimRepository(
         val MASTER_VOLUME = floatPreferencesKey("master_volume")
         val SHOW_MINIMAP = booleanPreferencesKey("show_minimap")
         val SHOW_MIRRORS = booleanPreferencesKey("show_mirrors")
+        val GT_LIVERY_ID = stringPreferencesKey("gt_livery_id")
+        val GT_RACK_ENABLED = booleanPreferencesKey("gt_rack_enabled")
+        val GT_EXHAUST_ENABLED = booleanPreferencesKey("gt_exhaust_enabled")
+        val GT_BULLBAR_ENABLED = booleanPreferencesKey("gt_bullbar_enabled")
+        val GT_NEON_ENABLED = booleanPreferencesKey("gt_neon_enabled")
     }
 
     val profileFlow: Flow<PlayerProfileEntity?> = dao.observeProfile()
@@ -50,14 +55,20 @@ class SimRepository(
             }.getOrDefault(GraphicsQuality.ULTRA),
             masterVolume = prefs[Keys.MASTER_VOLUME] ?: 0.7f,
             showMinimap = prefs[Keys.SHOW_MINIMAP] ?: true,
-            showMirrors = prefs[Keys.SHOW_MIRRORS] ?: true
+            showMirrors = prefs[Keys.SHOW_MIRRORS] ?: true,
+            gtLiveryId = prefs[Keys.GT_LIVERY_ID] ?: "raymundo",
+            gtRackEnabled = prefs[Keys.GT_RACK_ENABLED] ?: true,
+            gtExhaustEnabled = prefs[Keys.GT_EXHAUST_ENABLED] ?: true,
+            gtBullbarEnabled = prefs[Keys.GT_BULLBAR_ENABLED] ?: true,
+            gtNeonEnabled = prefs[Keys.GT_NEON_ENABLED] ?: true
         )
     }
 
     suspend fun ensureInitialized() {
         val existing = dao.getProfileOnce()
+        val raymundo = config.getBus("chicken_quetzal")
         if (existing == null) {
-            dao.saveProfile(PlayerProfileEntity())
+            dao.saveProfile(PlayerProfileEntity(activeBusId = raymundo.id))
             val starter = config.getBus("urbano_gt42")
             dao.upsertOwnedBus(
                 OwnedBusEntity(
@@ -67,6 +78,25 @@ class SimRepository(
                     interiorTheme = "CLASSIC"
                 )
             )
+            dao.upsertOwnedBus(
+                OwnedBusEntity(
+                    busId = raymundo.id,
+                    primaryColorHex = raymundo.defaultPrimaryColor,
+                    accentColorHex = raymundo.defaultAccentColor,
+                    interiorTheme = "QUETZAL"
+                )
+            )
+        } else {
+            if (dao.getOwnedBus(raymundo.id) == null) {
+                dao.upsertOwnedBus(
+                    OwnedBusEntity(
+                        busId = raymundo.id,
+                        primaryColorHex = raymundo.defaultPrimaryColor,
+                        accentColorHex = raymundo.defaultAccentColor,
+                        interiorTheme = "QUETZAL"
+                    )
+                )
+            }
         }
     }
 
@@ -231,7 +261,12 @@ class SimRepository(
                 }.getOrDefault(GraphicsQuality.ULTRA),
                 masterVolume = prefs[Keys.MASTER_VOLUME] ?: 0.7f,
                 showMinimap = prefs[Keys.SHOW_MINIMAP] ?: true,
-                showMirrors = prefs[Keys.SHOW_MIRRORS] ?: true
+                showMirrors = prefs[Keys.SHOW_MIRRORS] ?: true,
+                gtLiveryId = prefs[Keys.GT_LIVERY_ID] ?: "raymundo",
+                gtRackEnabled = prefs[Keys.GT_RACK_ENABLED] ?: true,
+                gtExhaustEnabled = prefs[Keys.GT_EXHAUST_ENABLED] ?: true,
+                gtBullbarEnabled = prefs[Keys.GT_BULLBAR_ENABLED] ?: true,
+                gtNeonEnabled = prefs[Keys.GT_NEON_ENABLED] ?: true
             )
             val next = transform(current)
             prefs[Keys.CONTROL_STYLE] = next.controlStyle.name
@@ -240,6 +275,11 @@ class SimRepository(
             prefs[Keys.MASTER_VOLUME] = next.masterVolume
             prefs[Keys.SHOW_MINIMAP] = next.showMinimap
             prefs[Keys.SHOW_MIRRORS] = next.showMirrors
+            prefs[Keys.GT_LIVERY_ID] = next.gtLiveryId
+            prefs[Keys.GT_RACK_ENABLED] = next.gtRackEnabled
+            prefs[Keys.GT_EXHAUST_ENABLED] = next.gtExhaustEnabled
+            prefs[Keys.GT_BULLBAR_ENABLED] = next.gtBullbarEnabled
+            prefs[Keys.GT_NEON_ENABLED] = next.gtNeonEnabled
         }
     }
 }

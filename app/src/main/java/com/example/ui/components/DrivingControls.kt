@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -249,9 +252,18 @@ fun ArrowSteeringButtons(
 @Composable
 private fun SteerButton(isLeft: Boolean, onPress: () -> Unit, onRelease: () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = tween(durationMillis = 85),
+        label = "steer_scale"
+    )
     Box(
         modifier = Modifier
             .size(72.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
@@ -295,6 +307,11 @@ fun PedalControl(
     modifier: Modifier = Modifier
 ) {
     var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = tween(durationMillis = 75),
+        label = "pedal_scale"
+    )
     val accent = if (isThrottle) RouteEmerald else SignalCrimson
     val height = if (isThrottle) 128.dp else 94.dp
     val width = if (isThrottle) 62.dp else 72.dp
@@ -303,6 +320,11 @@ fun PedalControl(
         modifier = modifier
             .width(width)
             .height(height)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationY = if (pressed) 4f else 0f
+            }
             .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.verticalGradient(
@@ -419,6 +441,15 @@ fun VirtualJoystick(
                 radius = travel + size.minDimension * 0.14f,
                 center = c
             )
+            // Outer active feedback halo ring
+            if (active) {
+                drawCircle(
+                    color = RouteEmerald.copy(alpha = 0.55f),
+                    radius = travel + size.minDimension * 0.16f,
+                    center = c,
+                    style = Stroke(width = 2.6f)
+                )
+            }
             // Subtle cardinal ticks
             val tick = travel + size.minDimension * 0.08f
             drawLine(Color(0x44FFFFFF), Offset(c.x, c.y - tick), Offset(c.x, c.y - tick + 8f), 2f)
@@ -472,6 +503,29 @@ fun GuatemalaMinimap(
                 return Offset(u * size.width, v * size.height)
             }
 
+            // Stylized emerald Guatemala landmass silhouette for rich GPS terrain depth
+            val land = Path().apply {
+                moveTo(size.width * 0.06f, size.height * 0.26f)
+                lineTo(size.width * 0.32f, size.height * 0.10f)
+                lineTo(size.width * 0.68f, size.height * 0.08f)
+                lineTo(size.width * 0.90f, size.height * 0.28f)
+                lineTo(size.width * 0.94f, size.height * 0.58f)
+                lineTo(size.width * 0.74f, size.height * 0.84f)
+                lineTo(size.width * 0.42f, size.height * 0.92f)
+                lineTo(size.width * 0.12f, size.height * 0.76f)
+                lineTo(size.width * 0.04f, size.height * 0.48f)
+                close()
+            }
+            drawPath(
+                land,
+                Brush.radialGradient(
+                    colors = listOf(Color(0x55135C4C), Color(0x380E3834), Color(0x18092024)),
+                    center = Offset(size.width * 0.48f, size.height * 0.48f),
+                    radius = size.width * 0.55f
+                )
+            )
+            drawPath(land, RouteEmerald.copy(alpha = 0.36f), style = Stroke(width = 1.1f))
+
             // Organic Lake Atitlán oval with shoreline highlight
             val lTop = toMap(-525f, 0f)
             val lBot = toMap(-335f, 240f)
@@ -521,7 +575,14 @@ fun GuatemalaMinimap(
                 )
             }
 
-            // GPS guide line with soft outer glow & target ring
+            // Subtle highland volcanic peak contour dots
+            for ((vx, vz) in listOf(-460f to 275f, -380f to 285f, -65f to 250f, -230f to 15f)) {
+                val vp = toMap(vx, vz)
+                drawCircle(Color(0x2834D399), radius = 7f, center = vp, style = Stroke(width = 0.9f))
+                drawCircle(Color(0x88FB923C), radius = 1.8f, center = vp)
+            }
+
+            // GPS guide line with soft outer glow & target beacon ring
             if (hud.gpsTargetX != null && hud.gpsTargetZ != null) {
                 val pBus = toMap(hud.busX, hud.busZ)
                 val pDst = toMap(hud.gpsTargetX, hud.gpsTargetZ)
@@ -540,8 +601,9 @@ fun GuatemalaMinimap(
                     cap = StrokeCap.Round,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f)
                 )
-                drawCircle(color = RouteEmerald.copy(alpha = 0.32f), radius = 11f, center = pDst)
-                drawCircle(color = RouteEmerald, radius = 6f, center = pDst)
+                drawCircle(color = RouteEmerald.copy(alpha = 0.24f), radius = 13f, center = pDst)
+                drawCircle(color = RouteEmerald.copy(alpha = 0.55f), radius = 9.5f, center = pDst, style = Stroke(width = 1.2f))
+                drawCircle(color = RouteEmerald, radius = 5.6f, center = pDst)
                 drawCircle(color = Color.White, radius = 2.2f, center = pDst)
             }
 
@@ -549,7 +611,7 @@ fun GuatemalaMinimap(
             for (c in cities) {
                 val pt = toMap(c.x, c.z)
                 if (c.id == "base_buses") {
-                    drawCircle(color = RouteEmerald.copy(alpha = 0.32f), radius = 8.2f, center = pt)
+                    drawCircle(color = RouteEmerald.copy(alpha = 0.34f), radius = 8.8f, center = pt)
                 }
                 drawCircle(
                     color = if (c.id == "base_buses") RouteEmerald else HighwayAmber,
@@ -559,13 +621,28 @@ fun GuatemalaMinimap(
                 drawCircle(color = Color(0xCC06111B), radius = if (c.id == "base_buses") 4.4f else 3.2f, center = pt, style = Stroke(width = 1f))
             }
 
-            // Player directional chevron with subtle tactical radar halo & crisp cyan border
+            // Player directional chevron with automotive forward vision cone & crisp cyan border
             val px = if (hud.playerMode.name == "DRIVING") hud.busX else hud.playerX
             val pz = if (hud.playerMode.name == "DRIVING") hud.busZ else hud.playerZ
             val pCenter = toMap(px, pz)
-            drawCircle(color = QuetzalCyan.copy(alpha = 0.22f), radius = 14f, center = pCenter, style = Stroke(width = 1.2f))
             val hdgDeg = (hud.busHeadingRad * 180f / PI.toFloat())
             rotate(degrees = 180f - hdgDeg, pivot = pCenter) {
+                val cone = Path().apply {
+                    moveTo(pCenter.x, pCenter.y)
+                    lineTo(pCenter.x - 16f, pCenter.y - 34f)
+                    lineTo(pCenter.x + 16f, pCenter.y - 34f)
+                    close()
+                }
+                drawPath(
+                    cone,
+                    brush = Brush.verticalGradient(
+                        0.0f to QuetzalCyan.copy(alpha = 0.0f),
+                        1.0f to QuetzalCyan.copy(alpha = 0.32f),
+                        startY = pCenter.y - 34f,
+                        endY = pCenter.y
+                    )
+                )
+                drawCircle(color = QuetzalCyan.copy(alpha = 0.25f), radius = 13f, center = pCenter, style = Stroke(width = 1.2f))
                 val arrow = Path().apply {
                     moveTo(pCenter.x, pCenter.y - 8.5f)
                     lineTo(pCenter.x + 6.5f, pCenter.y + 6.5f)
@@ -609,20 +686,29 @@ fun GuatemalaMinimap(
 fun RearViewMirrorHud(
     isLeft: Boolean,
     hud: HudSnapshot,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    busFlankColor: Color = Color(0xFF18C5B8)
 ) {
     val blink = ((if (isLeft) hud.leftSignal else hud.rightSignal) || hud.hazardsOn) && hud.signalBlinkOn
+    val chromeBrush = Brush.linearGradient(
+        colors = listOf(Color(0xFFE2E8F0), Color(0xFF64748B), Color(0xFFCBD5E1), Color(0xFF475569))
+    )
     Box(
         modifier = modifier
-            .size(width = 76.dp, height = 108.dp)
+            .size(width = 78.dp, height = 114.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xDD0B1520))
-            .border(2.dp, if (blink) HighwayAmber else Color(0xFF64748B), RoundedCornerShape(14.dp))
+            .background(Color(0xEE0B1520))
+            .border(
+                width = 2.4.dp,
+                brush = if (blink) Brush.linearGradient(listOf(HighwayAmber, Color(0xFFFEF08A))) else chromeBrush,
+                shape = RoundedCornerShape(14.dp)
+            )
             .padding(4.dp)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             // Sky top gradient (day / sunset / night) + receding asphalt road
-            val horizon = size.height * 0.42f
+            val splitY = size.height * 0.72f
+            val horizon = splitY * 0.50f
             val isNight = hud.timeOfDay < 6.4f || hud.timeOfDay > 18.2f
             val isSunset = (hud.timeOfDay in 5.5f..7.2f) || (hud.timeOfDay in 16.4f..18.5f)
             val skyBrush = when {
@@ -634,10 +720,10 @@ fun RearViewMirrorHud(
             // Distant mountain silhouette along horizon
             val ridge = Path().apply {
                 moveTo(0f, horizon)
-                lineTo(size.width * 0.25f, horizon - 10f)
+                lineTo(size.width * 0.25f, horizon - 9f)
                 lineTo(size.width * 0.52f, horizon - 4f)
-                lineTo(size.width * 0.78f, horizon - 14f)
-                lineTo(size.width, horizon - 5f)
+                lineTo(size.width * 0.78f, horizon - 12f)
+                lineTo(size.width, horizon - 4f)
                 lineTo(size.width, horizon)
                 close()
             }
@@ -651,9 +737,17 @@ fun RearViewMirrorHud(
             drawLine(
                 color = HighwayAmber.copy(alpha = 0.78f),
                 start = Offset(size.width * 0.5f, horizon),
-                end = Offset(laneX, size.height),
-                strokeWidth = 2.4f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), 0f)
+                end = Offset(laneX, splitY),
+                strokeWidth = 2.2f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            )
+            // Lower convex blind-spot wide-angle mirror lane curve
+            drawLine(
+                color = HighwayAmber.copy(alpha = 0.62f),
+                start = Offset(size.width * 0.5f, splitY + 2f),
+                end = Offset(if (isLeft) size.width * 0.78f else size.width * 0.22f, size.height),
+                strokeWidth = 2.0f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f)
             )
             // White reverse backing wash reflected on wet/dark asphalt
             if (hud.gear == Gear.R) {
@@ -666,49 +760,56 @@ fun RearViewMirrorHud(
             // Subtle trailing vehicle headlight glints at night
             if (isNight) {
                 val glintX = if (isLeft) size.width * 0.42f else size.width * 0.58f
-                drawCircle(color = Color(0x99FEF08A), radius = 3.2f, center = Offset(glintX - 4f, horizon + 12f))
-                drawCircle(color = Color(0x99FEF08A), radius = 3.2f, center = Offset(glintX + 4f, horizon + 12f))
+                drawCircle(color = Color(0x99FEF08A), radius = 3.0f, center = Offset(glintX - 4f, horizon + 12f))
+                drawCircle(color = Color(0x99FEF08A), radius = 3.0f, center = Offset(glintX + 4f, horizon + 12f))
             }
-            // Bus flank silhouette on inner edge with amber side-marker glow when lights are on
+            // Bus flank silhouette on inner edge matching the active bus livery color!
             val flankX = if (isLeft) size.width - 10f else 0f
             drawRect(
-                color = Color(0xFF18C5B8),
-                topLeft = Offset(flankX, horizon - 12f),
-                size = Size(10f, size.height - horizon + 12f)
+                color = busFlankColor,
+                topLeft = Offset(flankX, horizon - 10f),
+                size = Size(10f, size.height - horizon + 10f)
             )
             if (hud.lightsOn) {
                 val markerX = if (isLeft) size.width - 10f else 10f
                 drawCircle(
-                    color = HighwayAmber.copy(alpha = 0.78f),
+                    color = HighwayAmber.copy(alpha = 0.85f),
                     radius = 3.2f,
-                    center = Offset(markerX, horizon + 20f)
+                    center = Offset(markerX, horizon + 18f)
                 )
             }
             // Subtle rain droplets on mirror glass during rain/storm
             if (hud.weather == WeatherType.RAIN || hud.weather == WeatherType.STORM) {
                 val drops = listOf(
-                    Offset(size.width * 0.22f, size.height * 0.26f),
-                    Offset(size.width * 0.66f, size.height * 0.38f),
-                    Offset(size.width * 0.35f, size.height * 0.62f),
-                    Offset(size.width * 0.74f, size.height * 0.74f),
-                    Offset(size.width * 0.18f, size.height * 0.80f)
+                    Offset(size.width * 0.22f, size.height * 0.24f),
+                    Offset(size.width * 0.66f, size.height * 0.36f),
+                    Offset(size.width * 0.35f, size.height * 0.58f),
+                    Offset(size.width * 0.72f, size.height * 0.78f),
+                    Offset(size.width * 0.18f, size.height * 0.84f)
                 )
                 drops.forEach { d ->
-                    drawCircle(color = Color(0x55BAE6FD), radius = 2.4f, center = d)
+                    drawCircle(color = Color(0x66BAE6FD), radius = 2.3f, center = d)
                 }
             }
+            // Sleek brushed-chrome horizontal divider separating flat & convex spot mirror
+            drawLine(
+                color = Color(0xCC94A3B8),
+                start = Offset(0f, splitY),
+                end = Offset(size.width, splitY),
+                strokeWidth = 2.4f
+            )
             // Subtle glass diagonal specular sheen
             drawLine(
                 color = Color(0x28FFFFFF),
                 start = Offset(4f, 0f),
                 end = Offset(size.width - 8f, size.height * 0.65f),
-                strokeWidth = 6f
+                strokeWidth = 5.5f
             )
             // Automotive glass inner bezel outline & heated-mirror indicator dot at speed
-            drawRect(color = Color(0x33E2E8F0), style = Stroke(width = 1.1f))
+            drawRect(color = Color(0x38E2E8F0), style = Stroke(width = 1.1f))
             if (hud.speedKmh > 12f) {
                 val dotX = if (isLeft) 10f else size.width - 10f
-                drawCircle(color = QuetzalCyan.copy(alpha = 0.68f), radius = 2.6f, center = Offset(dotX, 10f))
+                drawCircle(color = QuetzalCyan.copy(alpha = 0.72f), radius = 2.5f, center = Offset(dotX, 10f))
             }
         }
         if (blink) {

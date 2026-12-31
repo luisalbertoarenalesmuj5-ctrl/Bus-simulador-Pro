@@ -144,7 +144,7 @@ class WorldShaderProgram {
                 float contactAo = mix(1.0, mix(0.84, 1.0, smoothstep(0.0, 0.72, vWorldPos.y)), vertWall * 0.85 * (1.0 - uEmissive));
                 vec3 lit = baseColor * contactAo * (ambient + uLightColor * (ndl * 1.10 + wrap + fill));
 
-                // Dual-lobe automotive clearcoat specular (sharper & brighter on wet roads and Ultra Pro)
+                // Dual-lobe automotive clearcoat specular + metallic sky-zenith lacquer sheen
                 vec3 halfVec = normalize(l + viewDir);
                 float ndh = max(dot(n, halfVec), 0.0);
                 float ndh2 = ndh * ndh;
@@ -152,33 +152,36 @@ class WorldShaderProgram {
                 float ndh8 = ndh4 * ndh4;
                 float ndh16 = ndh8 * ndh8;
                 float ndh32 = ndh16 * ndh16;
-                float gloss = max(wet, max(uUltraQuality * 0.58, pMask));
-                float specTight = mix(ndh16, ndh32, gloss) * mix(0.22, 0.68, max(wet, pMask));
-                float specBroad = ndh8 * mix(0.10, 0.24, wet);
-                float upMask = mix(0.36, 1.0, clamp(n.y * 0.72 + 0.28, 0.0, 1.0));
-                lit += uLightColor * (specTight + specBroad) * upMask * (1.0 - uEmissive);
+                float ndh64 = ndh32 * ndh32;
+                float gloss = max(wet, max(uUltraQuality * 0.78, pMask));
+                float specTight = mix(ndh16, ndh32, gloss) * mix(0.28, 0.78, max(wet, pMask));
+                float specClearcoat = ndh64 * mix(0.18, 0.62, max(uUltraQuality, wet));
+                float specBroad = ndh8 * mix(0.12, 0.28, max(wet, uUltraQuality * 0.45));
+                float upMask = mix(0.42, 1.0, clamp(n.y * 0.72 + 0.28, 0.0, 1.0));
+                lit += uLightColor * (specTight + specClearcoat + specBroad) * upMask * (1.0 - uEmissive);
 
                 // Fresnel sky reflection rim + rain puddle mirror tint + golden-hour grazing lift
                 float fres = 1.0 - max(dot(n, viewDir), 0.0);
                 float fresnel = fres * fres * fres;
-                float rimAmt = fresnel * mix(0.12, 0.36, max(uUltraQuality * 0.72, wet));
+                float rimAmt = fresnel * mix(0.16, 0.42, max(uUltraQuality * 0.78, wet));
                 float lowSun = clamp(1.0 - abs(l.y) * 2.1, 0.0, 1.0);
-                vec3 rimTint = mix(uFogColor, uLightColor * vec3(1.12, 0.88, 0.66), lowSun * 0.38);
+                vec3 skyZenithTint = mix(uFogColor, vec3(0.46, 0.72, 1.0), clamp(uUltraQuality * 0.45, 0.0, 0.45));
+                vec3 rimTint = mix(skyZenithTint, uLightColor * vec3(1.16, 0.90, 0.66), lowSun * 0.42);
                 lit += rimTint * rimAmt * hemi * (1.0 - uEmissive);
                 if (pMask > 0.01) {
-                    vec3 reflSky = mix(uFogColor * 0.85, uLightColor * 0.78 + uFogColor * 0.58, fresnel);
-                    lit = mix(lit, reflSky, pMask * (0.32 + fresnel * 0.46) * (1.0 - uEmissive));
+                    vec3 reflSky = mix(uFogColor * 0.85, uLightColor * 0.82 + uFogColor * 0.62, fresnel);
+                    lit = mix(lit, reflSky, pMask * (0.34 + fresnel * 0.48) * (1.0 - uEmissive));
                 }
 
                 // Crisp emissive boost with warm photographic roll-off for lanterns, headlamps & LED signs
-                vec3 emisRgb = baseColor * 1.32 + baseColor * baseColor * 0.14;
+                vec3 emisRgb = baseColor * 1.36 + baseColor * baseColor * 0.16;
                 vec3 finalRgb = mix(lit, emisRgb, uEmissive);
 
-                // Smooth ACES Filmic tone mapping + vibrant cinema color contrast (subtle even on balanced!)
-                float gradeAmt = clamp(max(uUltraQuality, 0.38), 0.0, 1.0);
-                vec3 mapped = acesToneMap(finalRgb * mix(1.02, 1.12, uUltraQuality));
+                // Smooth ACES Filmic tone mapping + vibrant cinema color contrast
+                float gradeAmt = clamp(max(uUltraQuality, 0.46), 0.0, 1.0);
+                vec3 mapped = acesToneMap(finalRgb * mix(1.04, 1.16, uUltraQuality));
                 float lum = dot(mapped, vec3(0.299, 0.587, 0.114));
-                mapped = clamp(mix(vec3(lum), mapped, mix(1.04, 1.11, uUltraQuality)), 0.0, 1.0);
+                mapped = clamp(mix(vec3(lum), mapped, mix(1.06, 1.14, uUltraQuality)), 0.0, 1.0);
                 finalRgb = mix(finalRgb, mapped, gradeAmt);
 
                 // Height-aware aerial perspective fog for true volcanic depth

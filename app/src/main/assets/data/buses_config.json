@@ -23,10 +23,10 @@
     },
     {
       "id": "chicken_quetzal",
-      "name": "Extraurbano Quetzal",
+      "name": "Extraurbano Raymundo GT",
       "category": "Extraurbano",
-      "description": "Clásica camioneta guatemalteca cromada con parrilla superior y franjas coloridas.",
-      "price": 6500,
+      "description": "Camioneta guatemalteca mod Transportes Raymundo con parrilla cromada, escalera trasera, mataburros, cornetas, visera Muñeca, letrero GUATE y placa P 123 ABC.",
+      "price": 0,
       "unlockLevel": 1,
       "seats": 48,
       "maxSpeedKmh": 98,
@@ -39,8 +39,8 @@
       "width": 2.52,
       "height": 3.35,
       "bodyStyle": "CHICKEN",
-      "defaultPrimaryColor": "#F59E0B",
-      "defaultAccentColor": "#DC2626"
+      "defaultPrimaryColor": "#F4EDD0",
+      "defaultAccentColor": "#C8102E"
     },
     {
       "id": "microbus_atitlan",

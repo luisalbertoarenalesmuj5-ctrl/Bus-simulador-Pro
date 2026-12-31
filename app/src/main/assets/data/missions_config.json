@@ -143,6 +143,30 @@
       "reward": 4150,
       "xpReward": 395,
       "difficulty": "Difícil"
+    },
+    {
+      "id": "r_desafio_cumbres",
+      "title": "Desafío Cumbres de Alaska",
+      "originId": "quetzaltenango",
+      "destinationId": "huehuetenango",
+      "distanceKm": 10.4,
+      "estMinutes": 7,
+      "passengers": 34,
+      "reward": 3900,
+      "xpReward": 380,
+      "difficulty": "Difícil"
+    },
+    {
+      "id": "r_expreso_ca1",
+      "title": "Expreso CA-1 Interamericana",
+      "originId": "guatemala_city",
+      "destinationId": "escuintla",
+      "distanceKm": 5.8,
+      "estMinutes": 4,
+      "passengers": 36,
+      "reward": 2450,
+      "xpReward": 265,
+      "difficulty": "Media"
     }
   ]
 }

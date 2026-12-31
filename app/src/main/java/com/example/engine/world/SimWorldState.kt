@@ -27,6 +27,7 @@ interface SimulationCallbacks {
     fun onConditionPersist(busId: String, fuelRatio: Float, damageRatio: Float)
     fun onTicketDeskOpened()
     fun onGarageOpened()
+    fun onFareCollected(amount: Int, passengerCount: Int)
 }
 
 /**
@@ -127,6 +128,45 @@ class SimWorldSimulation(
 
     // Persistent seated passenger count rendered visibly inside the bus cabin!
     var seatedPassengersCount: Int = 4
+
+    // Ayudante (cobrador) & driver-in-bus-aisle fare collection system
+    var hasAyudante: Boolean = true
+    var inBusAisle: Boolean = false
+    var aisleZ: Float = 1.8f
+    var ayudanteZ: Float = 1.2f
+    private var ayudanteDir: Float = -1f
+    var ayudantePhase: Float = 0f
+    private var ayudanteFareTimer: Float = 3.2f
+    private var ayudanteCalloutTimer: Float = 0f
+    var ayudanteCallout: String = ""
+    var uncollectedFares: Int = 4
+    var faresCollected: Int = 0
+    var fareEarnedQ: Int = 0
+    private val ayudanteLines = listOf(
+        "¡Pasaje por favor!",
+        "¡Con cuidado al subir!",
+        "¡Directo por la CA-1!",
+        "¡Pase adelante que hay lugar!",
+        "¡Bajan en la próxima parada!"
+    )
+    private var ayudanteLineIdx = 0
+
+    // Real Cummins ISB 6.7 / DT466 diesel engine bay inspection & Jake Brake state
+    var hoodOpen: Boolean = false
+    var hoodOpenAnim: Float = 0f
+    var jakeBrakeOn: Boolean = false
+    var engineTempC: Float = 86f
+    var turboBoostBar: Float = 0f
+    var engineFanPhase: Float = 0f
+
+    // Authentic Guatemalan highway challenge state
+    var challengeTitle: String = ""
+    var challengeLimitKmh: Int = 0
+    var challengeTimeLeftSec: Float = 0f
+    var challengeStars: Int = 3
+    var challengeViolations: Int = 0
+    private var overspeedAccum: Float = 0f
+    private var challengeTimeoutWarned: Boolean = false
 
     // Live accidents & emergency response (Police + Ambulance!)
     val activeAccidents = mutableListOf<AccidentEvent>()
@@ -249,6 +289,7 @@ class SimWorldSimulation(
                     val t = if (countOnSw == 1) 0.25f + rng.nextFloat() * 0.5f else (0.2f + k * 0.5f)
                     val px = VecMath.lerp(sw.x1, sw.x2, t)
                     val pz = VecMath.lerp(sw.z1, sw.z2, t)
+                    if (world.roadClearance(px, pz) < 1.0f) continue
                     val dir = if (rng.nextBoolean()) 1 else -1
                     val variant = when ((swIdx + k * 3) % 8) {
                         0 -> 1 // casual_woman
@@ -289,9 +330,15 @@ class SimWorldSimulation(
         }
 
         // Fixed border checkpoint officer on sidewalk clear of traffic lane
+        var officerX = 224f
+        var officerZ = 299f
+        if (world.roadClearance(officerX, officerZ) < 1.2f) {
+            officerX += 3.5f
+            officerZ += 2.0f
+        }
         pedestrians += PedestrianNpc(
-            x = 224f, z = 299f, headingRad = 0f,
-            homeX = 224f, homeZ = 299f, walkPhase = 0f, walkAngle = 0f,
+            x = officerX, z = officerZ, headingRad = 0f,
+            homeX = officerX, homeZ = officerZ, walkPhase = 0f, walkAngle = 0f,
             shirtR = 0.14f, shirtG = 0.24f, shirtB = 0.34f,
             isOfficer = true, variant = 3, cruiseSpeed = 0f
         )
@@ -383,11 +430,104 @@ class SimWorldSimulation(
         }
         speedMs = 0f
         playerMode = PlayerMode.DRIVING
+        inBusAisle = false
+        aisleZ = 1.8f
+        uncollectedFares = mission.contract.passengers.coerceAtLeast(4)
         activeBuilding = null
         doorOpen = true
+        activateChallengeForMission(mission)
         spawnWaitingPassengers(mission.originCity.x, mission.originCity.z, mission.contract.passengers)
         audio.triggerDoorHiss()
-        showBanner("Ruta iniciada: ${mission.contract.title}. Aborda pasajeros.")
+        showBanner("Desafío GT activo: ${mission.contract.title} (Máx ${challengeLimitKmh} km/h)")
+    }
+
+    private fun activateChallengeForMission(mission: ActiveMissionState) {
+        challengeTitle = mission.contract.title
+        challengeLimitKmh = when {
+            mission.originCity.id == "antigua" || mission.destinationCity.id == "antigua" -> 55
+            mission.contract.difficulty == "Fácil" -> 65
+            mission.contract.difficulty == "Media" -> 75
+            else -> 85
+        }
+        challengeTimeLeftSec = (mission.contract.estMinutes * 60f + 45f).coerceIn(150f, 660f)
+        challengeStars = 3
+        challengeViolations = 0
+        overspeedAccum = 0f
+        challengeTimeoutWarned = false
+    }
+
+    fun startQuickHighwayChallenge(mission: ActiveMissionState) {
+        startMission(mission)
+        cameraMode = CameraMode.COCKPIT
+        showBanner("¡En carretera CA-1! Máx ${challengeLimitKmh} km/h • 3⭐ sin choques")
+    }
+
+    fun toggleAyudante() {
+        hasAyudante = !hasAyudante
+        if (hasAyudante) {
+            ayudanteFareTimer = 2.0f
+            ayudanteCallout = "¡Presente patrón, ya cobro el pasaje!"
+            ayudanteCalloutTimer = 4.0f
+            showBanner("Ayudante a bordo • Cobrando pasajes automáticamente")
+        } else {
+            ayudanteCallout = ""
+            ayudanteCalloutTimer = 0f
+            showBanner("Sin ayudante • Pasa al pasillo para cobrar")
+        }
+    }
+
+    fun toggleBusAisle() {
+        if (playerMode != PlayerMode.DRIVING) return
+        inBusAisle = !inBusAisle
+        if (inBusAisle) {
+            aisleZ = 1.6f
+            camYawOffset = 0f
+            camPitchDeg = 4f
+            if (abs(speedMs) > 0.5f) {
+                showBanner("Frenando para pasar al pasillo...")
+            } else {
+                showBanner("En el pasillo • Camina y cobra los pasajes")
+            }
+        } else {
+            camYawOffset = 0f
+            camPitchDeg = 11f
+            showBanner("De vuelta al volante")
+        }
+    }
+
+    fun toggleHood() {
+        hoodOpen = !hoodOpen
+        audio.triggerSignalClick()
+        if (hoodOpen) {
+            inBusAisle = false
+            camYawOffset = 0f
+            showBanner("Capó abierto • Motor diésel Cummins ISB 6.7 / DT466 I6")
+        } else {
+            showBanner("Capó cerrado")
+        }
+    }
+
+    fun toggleJakeBrake() {
+        jakeBrakeOn = !jakeBrakeOn
+        audio.triggerSignalClick()
+        showBanner(
+            if (jakeBrakeOn) "Freno de motor (Jake Brake) ACTIVADO"
+            else "Freno de motor desactivado"
+        )
+    }
+
+    fun collectManualFare() {
+        if (uncollectedFares <= 0) {
+            showBanner("Todos los pasajeros ya pagaron su boleto")
+            return
+        }
+        val fare = if (challengeLimitKmh >= 75) 10 else 8
+        uncollectedFares = (uncollectedFares - 1).coerceAtLeast(0)
+        faresCollected++
+        fareEarnedQ += fare
+        audio.triggerChime()
+        callbacks.onFareCollected(fare, 1)
+        showBanner("¡Pasaje cobrado! +Q$fare ($uncollectedFares pendientes)")
     }
 
     private fun spawnWaitingPassengers(cx: Float, cz: Float, count: Int) {
@@ -586,6 +726,7 @@ class SimWorldSimulation(
             playerZ = busZ + rightZ * 2.8f
             playerHeadingRad = busHeadingRad
             onFootCamYaw = busHeadingRad
+            inBusAisle = false
             playerMode = PlayerMode.ON_FOOT
             camYawOffset = 0f
             showBanner("Modo conductor a pie activo")
@@ -593,6 +734,7 @@ class SimWorldSimulation(
             val d = VecMath.dist2D(playerX, playerZ, busX, busZ)
             if (d < 7.0f) {
                 playerMode = PlayerMode.DRIVING
+                inBusAisle = false
                 doorOpen = false
                 audio.triggerDoorHiss()
                 camYawOffset = 0f
@@ -675,13 +817,20 @@ class SimWorldSimulation(
         audio.triggerChime()
         triggerDisembarkAnimation(m.destinationCity.x, m.destinationCity.z, m.contract.passengers)
         val dmgPenalty = (m.damageTaken * m.contract.reward * 0.25f).toInt()
-        val bonusTip = if (m.damageTaken < 0.08f) 220 else 60
+        val starBonus = if (challengeStars >= 3 && challengeViolations == 0) 300 else if (challengeStars == 2) 120 else 0
+        val bonusTip = (if (m.damageTaken < 0.08f) 220 else 60) + starBonus
         val net = (m.contract.reward - dmgPenalty + bonusTip).coerceAtLeast(300)
         callbacks.onMissionCompleted(m, net, bonusTip)
+        val finalStars = challengeStars
         activeMission = null
+        challengeTitle = ""
+        challengeLimitKmh = 0
+        challengeTimeLeftSec = 0f
         boardingCount = 0
         seatedPassengersCount = 0
-        showBanner("¡Ruta completada! +Q$net ganados • Pasajeros bajando...")
+        uncollectedFares = 0
+        inBusAisle = false
+        showBanner("¡Desafío completado ($finalStars⭐)! +Q$net ganados")
     }
 
     fun step(rawDt: Float) {
@@ -727,6 +876,17 @@ class SimWorldSimulation(
 
         val targetDoor = if (doorOpen) 1f else 0f
         doorAnim = VecMath.lerp(doorAnim, targetDoor, dt * 3.8f)
+        val targetHood = if (hoodOpen) 1f else 0f
+        hoodOpenAnim = VecMath.lerp(hoodOpenAnim, targetHood, dt * 3.6f)
+        engineFanPhase = (engineFanPhase + dt * (12f + rpmRatio * 46f)) % 628.318f
+        val targetBoost = if (playerMode == PlayerMode.DRIVING && fuelRatio > 0.005f) {
+            (controls.throttle * (0.4f + rpmRatio * 1.45f)).coerceIn(0f, 1.85f)
+        } else 0f
+        turboBoostBar = VecMath.lerp(turboBoostBar, targetBoost, dt * 3.5f)
+        val targetTemp = if (playerMode == PlayerMode.DRIVING) {
+            84f + rpmRatio * 9f + turboBoostBar * 2.5f
+        } else 82f
+        engineTempC = VecMath.lerp(engineTempC, targetTemp, dt * 0.25f)
         if (wipersOn || weather == WeatherType.RAIN || weather == WeatherType.STORM) {
             val speedBoost = if (abs(speedMs) > 14f) 1.22f else 1.0f
             wiperPhase += dt * (if (weather == WeatherType.STORM) 5.2f else 3.2f) * speedBoost
@@ -817,6 +977,7 @@ class SimWorldSimulation(
         audio.reverseBeepOn = playerMode == PlayerMode.DRIVING && gear == Gear.R && speedMs < -0.15f
         audio.speedRatio = if (playerMode == PlayerMode.DRIVING) (abs(speedMs) / 28f).coerceIn(0f, 1f) else 0f
         audio.cobbleActive = playerMode == PlayerMode.DRIVING && cobbleVib > 0.02f
+        audio.jakeBrakeOn = playerMode == PlayerMode.DRIVING && jakeBrakeOn
         audio.sirenOn = activeAccidents.any {
             it.police.state != EmergencyState.RETURNING || it.ambulance.state != EmergencyState.RETURNING
         }
@@ -827,6 +988,8 @@ class SimWorldSimulation(
             PlayerMode.IN_INTERIOR -> stepInterior(dt)
         }
 
+        stepAyudante(dt)
+        stepChallenge(dt)
         stepMissionBoarding(dt)
         updateContextPrompt()
 
@@ -852,10 +1015,17 @@ class SimWorldSimulation(
         }
         val effectiveBrakeRate = brakeRate * roadGrip
 
-        val throttle = if (fuelRatio > 0.005f) controls.throttle else 0f
-        val brake = controls.brake
+        val throttle = if (fuelRatio > 0.005f && !inBusAisle) controls.throttle else 0f
+        val brake = if (inBusAisle) 1f else controls.brake
 
-        if (settings.autoGearbox) {
+        if (inBusAisle) {
+            speedMs = VecMath.lerp(speedMs, 0f, dt * 4.5f)
+            if (abs(speedMs) < 0.08f) speedMs = 0f
+            val jy = controls.joyY
+            if (abs(jy) > 0.08f) {
+                aisleZ = (aisleZ + jy * 2.15f * dt).coerceIn(-2.6f, 2.0f)
+            }
+        } else if (settings.autoGearbox) {
             gear = when {
                 speedMs < -0.5f -> Gear.R
                 brake > 0.2f && speedMs <= 0.4f -> Gear.R
@@ -865,13 +1035,16 @@ class SimWorldSimulation(
         }
 
         // Ultra-responsive, predictable steering with progressive center precision!
-        val steerTarget = controls.steer.coerceIn(-1f, 1f)
+        val steerTarget = if (inBusAisle) 0f else controls.steer.coerceIn(-1f, 1f)
         val steerSpeed = if (abs(steerTarget) > 0.05f) 11.0f else (9.5f + (abs(speedMs) * 0.08f).coerceAtMost(2.5f))
         steerVisual = VecMath.lerp(steerVisual, steerTarget, dt * steerSpeed)
         val steerCurve = steerVisual * (0.62f + 0.38f * abs(steerVisual))
 
         val prevSpeed = speedMs
-        if (gear == Gear.N) {
+        if (inBusAisle) {
+            // Keep bus smoothly parked while driver walks inside the aisle
+            speedMs *= (1f - dt * 5f)
+        } else if (gear == Gear.N) {
             speedMs *= (1f - dt * 0.65f)
         } else if (gear == Gear.R || (settings.autoGearbox && brake > 0.15f && speedMs <= 0.2f)) {
             val revInput = if (settings.autoGearbox) brake else throttle
@@ -896,6 +1069,10 @@ class SimWorldSimulation(
                 }
             } else {
                 speedMs *= (1f - dt * 0.48f)
+                if (jakeBrakeOn && speedMs > 4.0f) {
+                    // Authentic compression engine retarding on steep Guatemalan grades
+                    speedMs = (speedMs - 2.35f * dt).coerceAtLeast(0f)
+                }
             }
             if (brake > 0.02f) {
                 if (prevSpeed > 6.5f && brake > 0.65f) audio.triggerAirBrake()
@@ -953,30 +1130,81 @@ class SimWorldSimulation(
             speedMs = -speedMs * 0.2f
             showBanner("Detente en la Aduana e interactúa para pasar")
         } else {
-            val res = world.resolveCircleCollision(nextX, nextZ, spec.width * 0.55f + 0.6f)
-            busX = res[0]
-            busZ = res[1]
-            if (res[2] > 0.5f && abs(speedMs) > 2.2f && impactCooldown <= 0f) {
-                registerImpact(abs(speedMs) * 0.014f)
-                speedMs *= -0.25f
+            val hitWorld = resolveBusBodyCollision(nextX, nextZ, busHeadingRad, spec)
+            if (hitWorld) {
+                if (abs(speedMs) > 2.4f && impactCooldown <= 0f) {
+                    registerImpact((abs(speedMs) * 0.015f).coerceIn(0.03f, 0.20f))
+                    speedMs *= -0.22f
+                } else {
+                    speedMs = 0f
+                }
             }
         }
 
+        // Solid multi-sphere Bus-vs-Traffic chassis collision (front/center/rear vs car/truck spine!)
+        val bFwdX = sin(busHeadingRad)
+        val bFwdZ = cos(busHeadingRad)
+        val busRad = spec.width * 0.50f + 0.14f
+        val busSpineOff = (spec.length * 0.50f - busRad).coerceAtLeast(1.5f)
+        val busOffsets = floatArrayOf(busSpineOff, 0f, -busSpineOff)
+
         for (v in traffic) {
-            val dist = VecMath.dist2D(busX, busZ, v.x, v.z)
-            val minSep = 3.85f
-            if (dist < minSep && dist > 0.001f) {
-                // Separate bus and car cleanly so neither EVER passes through the other!
-                val nx = (busX - v.x) / dist
-                val nz = (busZ - v.z) / dist
-                val overlap = minSep - dist
-                val bRes = world.resolveCircleCollision(busX + nx * overlap * 0.45f, busZ + nz * overlap * 0.45f, spec.width * 0.55f + 0.6f)
+            val vFwdX = sin(v.headingRad)
+            val vFwdZ = cos(v.headingRad)
+            val vRad = when (v.kind) {
+                TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 1.48f
+                TrafficKind.MICROBUS, TrafficKind.AMBULANCE -> 1.32f
+                else -> 1.15f
+            }
+            val vOff = when (v.kind) {
+                TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 2.15f
+                TrafficKind.MICROBUS, TrafficKind.AMBULANCE -> 1.55f
+                else -> 1.15f
+            }
+            // Quick broadphase reject
+            if (VecMath.dist2D(busX, busZ, v.x, v.z) > busSpineOff + vOff + busRad + vRad + 0.5f) continue
+
+            var totalPushX = 0f
+            var totalPushZ = 0f
+            var hitTraffic = false
+            val minSep = busRad + vRad
+            for (bo in busOffsets) {
+                val bx = busX + bFwdX * bo
+                val bz = busZ + bFwdZ * bo
+                for (vo in floatArrayOf(vOff, -vOff)) {
+                    val cx = v.x + vFwdX * vo
+                    val cz = v.z + vFwdZ * vo
+                    val ddx = bx - cx
+                    val ddz = bz - cz
+                    val dSq = ddx * ddx + ddz * ddz
+                    if (dSq < minSep * minSep) {
+                        hitTraffic = true
+                        val d = sqrt(dSq)
+                        val nx = if (d > 0.001f) ddx / d else bFwdX
+                        val nz = if (d > 0.001f) ddz / d else bFwdZ
+                        val overlap = minSep - d
+                        if (overlap > 0.001f) {
+                            totalPushX += nx * overlap
+                            totalPushZ += nz * overlap
+                        }
+                    }
+                }
+            }
+
+            if (hitTraffic) {
+                val pLen = sqrt(totalPushX * totalPushX + totalPushZ * totalPushZ).coerceAtLeast(0.001f)
+                val nx = totalPushX / pLen
+                val nz = totalPushZ / pLen
+                val pushMag = pLen.coerceAtMost(2.2f)
+                val bRes = world.resolveCircleCollision(busX + nx * pushMag * 0.45f, busZ + nz * pushMag * 0.45f, busRad, includeProps = true)
                 busX = bRes[0]; busZ = bRes[1]
-                val vRes = world.resolveCircleCollision(v.x - nx * overlap * 0.55f, v.z - nz * overlap * 0.55f, 1.85f)
+                val vRes = world.resolveCircleCollision(v.x - nx * pushMag * 0.55f, v.z - nz * pushMag * 0.55f, vRad, includeProps = false)
                 v.x = vRes[0]; v.z = vRes[1]
 
+                // Cancel inward velocity even at low creep speed so bus never pushes through cars!
+                val inward = -(bFwdX * nx + bFwdZ * nz) * speedMs
                 if (impactCooldown <= 0f && abs(speedMs) > 3.2f) {
-                    val dmg = (abs(speedMs) * 0.022f).coerceIn(0.05f, 0.22f)
+                    val dmg = (abs(speedMs) * 0.022f).coerceAtLeast(0.05f).coerceAtMost(0.22f)
                     registerImpact(dmg)
                     speedMs *= -0.18f
                     v.crashed = true
@@ -984,6 +1212,9 @@ class SimWorldSimulation(
                     v.speed = 0f
                     v.spinVel = if ((v.x + v.z).toInt() % 2 == 0) 2.2f else -2.2f
                     triggerAccident(v.x, v.z, isPedestrian = false, vehicle = v)
+                } else if (inward > 0f) {
+                    speedMs = 0f
+                    v.speed *= 0.25f
                 }
             }
         }
@@ -1023,11 +1254,101 @@ class SimWorldSimulation(
         energyRatio = (energyRatio - dt * 0.0005f).coerceAtLeast(0.15f)
     }
 
+    private fun resolveBusBodyCollision(candX: Float, candZ: Float, headingRad: Float, spec: BusSpec): Boolean {
+        var bx = candX
+        var bz = candZ
+        val fwdX = sin(headingRad)
+        val fwdZ = cos(headingRad)
+        val r = spec.width * 0.50f + 0.14f
+        val halfOff = (spec.length * 0.50f - r).coerceAtLeast(1.5f)
+        val offsets = floatArrayOf(halfOff, 0f, -halfOff)
+        var hit = false
+        repeat(2) {
+            for (off in offsets) {
+                val sx = bx + fwdX * off
+                val sz = bz + fwdZ * off
+                val res = world.resolveCircleCollision(sx, sz, r, includeProps = true)
+                if (res[2] > 0.5f) {
+                    bx += (res[0] - sx)
+                    bz += (res[1] - sz)
+                    hit = true
+                }
+            }
+        }
+        busX = bx
+        busZ = bz
+        return hit
+    }
+
+    private fun stepAyudante(dt: Float) {
+        if (ayudanteCalloutTimer > 0f) {
+            ayudanteCalloutTimer -= dt
+            if (ayudanteCalloutTimer <= 0f) ayudanteCallout = ""
+        }
+        if (!hasAyudante) return
+        val walkSpeed = if (uncollectedFares > 0) 0.95f else 0.45f
+        ayudanteZ += ayudanteDir * walkSpeed * dt
+        if (ayudanteZ < -2.6f) {
+            ayudanteZ = -2.6f
+            ayudanteDir = 1f
+        } else if (ayudanteZ > 1.9f) {
+            ayudanteZ = 1.9f
+            ayudanteDir = -1f
+        }
+        ayudantePhase += dt * (2.5f + walkSpeed * 3.8f)
+
+        if (isPlaying && !isPaused && playerMode == PlayerMode.DRIVING && uncollectedFares > 0) {
+            ayudanteFareTimer -= dt
+            if (ayudanteFareTimer <= 0f) {
+                ayudanteFareTimer = 4.5f
+                val fare = if (challengeLimitKmh >= 75) 10 else 8
+                uncollectedFares = (uncollectedFares - 1).coerceAtLeast(0)
+                faresCollected++
+                fareEarnedQ += fare
+                ayudanteCallout = ayudanteLines[ayudanteLineIdx % ayudanteLines.size]
+                ayudanteLineIdx++
+                ayudanteCalloutTimer = 3.2f
+                audio.triggerChime()
+                callbacks.onFareCollected(fare, 1)
+            }
+        }
+    }
+
+    private fun stepChallenge(dt: Float) {
+        if (challengeTitle.isBlank() || activeMission == null) return
+        if (challengeTimeLeftSec > 0f) {
+            challengeTimeLeftSec = (challengeTimeLeftSec - dt).coerceAtLeast(0f)
+        } else if (!challengeTimeoutWarned) {
+            challengeTimeoutWarned = true
+            challengeViolations++
+            challengeStars = (challengeStars - 1).coerceAtLeast(1)
+            showBanner("Tiempo del desafío excedido • Termina la ruta")
+        }
+        if (playerMode == PlayerMode.DRIVING && challengeLimitKmh > 0) {
+            val kmh = abs(speedMs) * 3.6f
+            if (kmh > challengeLimitKmh + 8f) {
+                overspeedAccum += dt
+                if (overspeedAccum >= 2.5f) {
+                    overspeedAccum = 0f
+                    challengeViolations++
+                    challengeStars = (challengeStars - 1).coerceAtLeast(1)
+                    showBanner("¡Exceso de velocidad! Límite ${challengeLimitKmh} km/h")
+                }
+            } else {
+                overspeedAccum = (overspeedAccum - dt * 1.5f).coerceAtLeast(0f)
+            }
+        }
+    }
+
     private fun registerImpact(amount: Float) {
         impactCooldown = 0.85f
         cameraShake = (cameraShake + (0.45f + amount * 2.5f)).coerceAtMost(1.0f)
         damageRatio = (damageRatio + amount).coerceAtMost(1f)
         activeMission = activeMission?.let { it.copy(damageTaken = (it.damageTaken + amount).coerceAtMost(1f)) }
+        if (challengeTitle.isNotBlank() && amount >= 0.04f) {
+            challengeViolations++
+            challengeStars = (challengeStars - 1).coerceAtLeast(1)
+        }
         audio.triggerImpact()
         showBanner("¡Colisión! Daño mecánico +${(amount * 100).toInt()}%")
     }
@@ -1346,6 +1667,7 @@ class SimWorldSimulation(
                             boardedNow++
                             val maxSeats = activeBusSpec?.seats ?: 24
                             seatedPassengersCount = (seatedPassengersCount + 1).coerceAtMost(maxSeats)
+                            uncollectedFares = (uncollectedFares + 1).coerceAtMost(48)
                             audio.triggerChime()
                         }
                     }
@@ -1538,16 +1860,39 @@ class SimWorldSimulation(
             val nextVx = v.x + fwdX * v.speed * dt
             val nextVz = v.z + fwdZ * v.speed * dt
             // Solid building/house collision so NO traffic car EVER drives through a house or building!
-            val vRes = world.resolveCircleCollision(nextVx, nextVz, 1.85f)
+            val vRes = world.resolveCircleCollision(nextVx, nextVz, 1.85f, includeProps = false)
             v.x = vRes[0]
             v.z = vRes[1]
             if (vRes[2] > 0.5f) v.speed *= 0.25f
+        }
+
+        // Solid Traffic-vs-Traffic separation so AI vehicles never clip through each other
+        for (i in 0 until nTraffic) {
+            val a = traffic[i]
+            for (j in i + 1 until nTraffic) {
+                val b = traffic[j]
+                val dx = a.x - b.x
+                val dz = a.z - b.z
+                if (abs(dx) > 4.2f || abs(dz) > 4.2f) continue
+                val dSq = dx * dx + dz * dz
+                val minSep = 3.2f
+                if (dSq < minSep * minSep && dSq > 0.001f) {
+                    val d = sqrt(dSq)
+                    val overlap = (minSep - d) * 0.5f
+                    val nx = dx / d
+                    val nz = dz / d
+                    val aRes = world.resolveCircleCollision(a.x + nx * overlap, a.z + nz * overlap, 1.85f, includeProps = false)
+                    val bRes = world.resolveCircleCollision(b.x - nx * overlap, b.z - nz * overlap, 1.85f, includeProps = false)
+                    a.x = aRes[0]; a.z = aRes[1]
+                    b.x = bRes[0]; b.z = bRes[1]
+                }
+            }
         }
     }
 
     private fun findNearbyCrosswalk(px: Float, pz: Float): CrosswalkDef? {
         var best: CrosswalkDef? = null
-        var bestD = 7.5f
+        var bestD = 4.2f
         for (cw in world.crosswalks) {
             val d = VecMath.dist2D(px, pz, cw.x, cw.z)
             if (d < bestD) {
@@ -1590,24 +1935,34 @@ class SimWorldSimulation(
                 if (t >= 1f) {
                     p.walkState = PedestrianWalkState.ON_SIDEWALK
                     p.crossCooldown = 9f + pedRng.nextFloat() * 8f
-                    // Snap safely back onto closest sidewalk!
+                    // Snap safely back onto closest sidewalk endpoint with safe roadClearance!
                     var bestSw = p.sidewalkIndex
                     var bestD = Float.MAX_VALUE
+                    var bestDir = -p.sidewalkDir
                     sidewalks.forEachIndexed { idx, sw ->
-                        val mx = (sw.x1 + sw.x2) * 0.5f
-                        val mz = (sw.z1 + sw.z2) * 0.5f
-                        val d = VecMath.dist2D(p.x, p.z, mx, mz)
-                        if (d < bestD) {
-                            bestD = d
-                            bestSw = idx
+                        val d1 = VecMath.dist2D(p.x, p.z, sw.x1, sw.z1)
+                        if (d1 < bestD && world.roadClearance(sw.x1, sw.z1) >= 1.2f) {
+                            bestD = d1; bestSw = idx; bestDir = 1
+                        }
+                        val d2 = VecMath.dist2D(p.x, p.z, sw.x2, sw.z2)
+                        if (d2 < bestD && world.roadClearance(sw.x2, sw.z2) >= 1.2f) {
+                            bestD = d2; bestSw = idx; bestDir = -1
                         }
                     }
                     p.sidewalkIndex = bestSw
-                    p.sidewalkDir = -p.sidewalkDir
+                    p.sidewalkDir = bestDir
                     val sw = sidewalks.getOrNull(bestSw)
                     if (sw != null) {
-                        p.targetX = if (p.sidewalkDir > 0) sw.x2 else sw.x1
-                        p.targetZ = if (p.sidewalkDir > 0) sw.z2 else sw.z1
+                        val sx = if (bestDir > 0) sw.x1 else sw.x2
+                        val sz = if (bestDir > 0) sw.z1 else sw.z2
+                        if (world.roadClearance(sx, sz) >= 1.2f) {
+                            p.x = sx; p.z = sz
+                        } else {
+                            p.x = (sw.x1 + sw.x2) * 0.5f
+                            p.z = (sw.z1 + sw.z2) * 0.5f
+                        }
+                        p.targetX = if (bestDir > 0) sw.x2 else sw.x1
+                        p.targetZ = if (bestDir > 0) sw.z2 else sw.z1
                     }
                 }
                 continue
@@ -1697,8 +2052,17 @@ class SimWorldSimulation(
             p.headingRad = VecMath.moveAngleToward(p.headingRad, desiredHeading, dt * 5.0f)
             val targetSpd = p.cruiseSpeed * if (dist < 2.6f) 0.65f else 1.0f
             p.currentSpeed = VecMath.lerp(p.currentSpeed, targetSpd, dt * 4.2f)
-            p.x += (dx / dist) * p.currentSpeed * dt
-            p.z += (dz / dist) * p.currentSpeed * dt
+            val candPx = p.x + (dx / dist) * p.currentSpeed * dt
+            val candPz = p.z + (dz / dist) * p.currentSpeed * dt
+            // Safety guard: never allow an ON_SIDEWALK pedestrian to step into asphalt!
+            if (world.roadClearance(candPx, candPz) < 1.15f) {
+                p.x = VecMath.lerp(p.x, (sw.x1 + sw.x2) * 0.5f, 0.25f)
+                p.z = VecMath.lerp(p.z, (sw.z1 + sw.z2) * 0.5f, 0.25f)
+                p.sidewalkDir = -p.sidewalkDir
+            } else {
+                p.x = candPx
+                p.z = candPz
+            }
             val phaseRate = if (p.variant == 7) 2.75f else 3.85f
             p.walkPhase += dt * p.currentSpeed * phaseRate
         }
@@ -1845,7 +2209,22 @@ class SimWorldSimulation(
                 val arriving = acc.police.state == EmergencyState.ON_SCENE || acc.ambulance.state == EmergencyState.ON_SCENE
                 if (arriving) "EMERGENCIA EN ESCENA • POLICÍA Y AMBULANCIA"
                 else "EMERGENCIA DESPACHADA • SIRENAS EN CAMINO"
-            } ?: ""
+            } ?: "",
+            hasAyudante = hasAyudante,
+            inBusAisle = inBusAisle,
+            uncollectedFares = uncollectedFares,
+            faresCollected = faresCollected,
+            fareEarnedQ = fareEarnedQ,
+            ayudanteCallout = ayudanteCallout,
+            challengeTitle = challengeTitle,
+            challengeLimitKmh = challengeLimitKmh,
+            challengeTimeLeftSec = challengeTimeLeftSec,
+            challengeStars = challengeStars,
+            challengeViolations = challengeViolations,
+            hoodOpen = hoodOpen,
+            jakeBrakeOn = jakeBrakeOn,
+            engineTempC = engineTempC.toInt(),
+            turboBoostBar = turboBoostBar
         )
     }
 }

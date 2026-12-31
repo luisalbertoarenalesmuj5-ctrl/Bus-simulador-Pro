@@ -27,6 +27,7 @@ class SimAudioEngine {
     @Volatile var reverseBeepOn: Boolean = false
     @Volatile var speedRatio: Float = 0f
     @Volatile var cobbleActive: Boolean = false
+    @Volatile var jakeBrakeOn: Boolean = false
 
     @Volatile private var airBrakeSamples = 0
     @Volatile private var clickSamples = 0
@@ -78,6 +79,7 @@ class SimAudioEngine {
             var turboPhase = 0.0
             var hornPhase1 = 0.0
             var hornPhase2 = 0.0
+            var hornPhase3 = 0.0
             var hornEnv = 0.0
             var sirenPhase = 0.0
             var sirenSweep = 0.0
@@ -94,6 +96,7 @@ class SimAudioEngine {
             var prevTargetRpm = 0.16
             var crankPhase = 0.0
             var blowOffPhase = 0.0
+            var jakePhase = 0.0
             val rng = Random(123)
 
             while (running) {
@@ -119,6 +122,7 @@ class SimAudioEngine {
 
                 val h1Step = 2.0 * PI * 311.13 / sampleRate // D#4 air horn
                 val h2Step = 2.0 * PI * 392.00 / sampleRate // G4 major third harmony
+                val h3Step = 2.0 * PI * 466.16 / sampleRate // A#4 fifth (triple corneta chord)
                 val revStep = 2.0 * PI * 1120.0 / sampleRate
 
                 for (i in chunk.indices) {
@@ -151,10 +155,20 @@ class SimAudioEngine {
                         sample += (cyl * chug + noiseLP2 * 0.22 + noiseLP * 0.08) * loadBoost
                         engPhase += wobbleStep
 
-                        // Subtle diesel turbocharger spool whistle under acceleration
-                        val turboGain = ((smoothRpm - 0.30) * 0.045 * (0.35 + smoothLoad * 0.65)).coerceIn(0.0, 0.042)
+                        // Authentic DT466 / Cummins Turbocharger spool whistle under boost
+                        val turboGain = ((smoothRpm - 0.26) * 0.056 * (0.35 + smoothLoad * 0.65)).coerceIn(0.0, 0.052)
                         if (turboGain > 0.001) {
                             sample += sin(turboPhase) * turboGain
+                        }
+
+                        // Classic Guatemalan mountain-pass Jake Brake (Jacobs exhaust compression stutter)
+                        if (jakeBrakeOn && smoothLoad < 0.08 && smoothSpeed > 0.14) {
+                            val jakeHz = 21.0 + smoothRpm * 24.0
+                            jakePhase += 2.0 * PI * jakeHz / sampleRate
+                            if (jakePhase > 200 * PI) jakePhase -= 200 * PI
+                            val pop = if (sin(jakePhase) > 0.15) 1.0 else 0.12
+                            val rattle = sin(engPhase * 1.5) * 0.45 + noiseLP * 0.45 + sin(subPhase) * 0.35
+                            sample += rattle * pop * 0.24 * (0.45 + smoothSpeed * 0.55)
                         }
 
                         engPhase += engStep
@@ -176,17 +190,20 @@ class SimAudioEngine {
                         crankSamples--
                     }
 
-                    // Dual-tone truck air horn with smooth pneumatic attack & trumpet shimmer
+                    // Triple-chime Guatemalan corneta air horn chord with smooth pneumatic attack & brass shimmer
                     val targetHorn = if (hornOn) 1.0 else 0.0
-                    hornEnv += (targetHorn - hornEnv) * 0.015
+                    hornEnv += (targetHorn - hornEnv) * 0.016
                     if (hornEnv > 0.004) {
-                        val h = sin(hornPhase1) * 0.44 + sin(hornPhase1 * 2.0) * 0.14 + sin(hornPhase1 * 3.0) * 0.06 +
-                            sin(hornPhase2) * 0.44 + sin(hornPhase2 * 2.0) * 0.12 + sin(hornPhase2 * 3.0) * 0.05
-                        sample += h * 0.29 * hornEnv
+                        val h = sin(hornPhase1) * 0.36 + sin(hornPhase1 * 2.0) * 0.12 + sin(hornPhase1 * 3.0) * 0.05 +
+                            sin(hornPhase2) * 0.34 + sin(hornPhase2 * 2.0) * 0.10 + sin(hornPhase2 * 3.0) * 0.04 +
+                            sin(hornPhase3) * 0.30 + sin(hornPhase3 * 2.0) * 0.09
+                        sample += h * 0.27 * hornEnv
                         hornPhase1 += h1Step
                         hornPhase2 += h2Step
+                        hornPhase3 += h3Step
                         if (hornPhase1 > 200 * PI) hornPhase1 -= 200 * PI
                         if (hornPhase2 > 200 * PI) hornPhase2 -= 200 * PI
+                        if (hornPhase3 > 200 * PI) hornPhase3 -= 200 * PI
                     }
 
                     // Realistic bus backup warning beeper in reverse gear

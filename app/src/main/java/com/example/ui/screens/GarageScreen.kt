@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.OwnedBusEntity
 import com.example.data.local.PlayerProfileEntity
 import com.example.data.model.BusSpec
+import com.example.data.model.GUATEMALAN_LIVERIES
 import com.example.data.model.InteriorTheme
 import com.example.ui.theme.CockpitCard
 import com.example.ui.theme.CockpitPanel
@@ -69,8 +70,8 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 private val PAINT_SWATCHES = listOf(
-    "#18C5B8", "#0284C7", "#F59E0B", "#DC2626", "#22C55E",
-    "#FACC15", "#1E293B", "#E2E8F0", "#7C3AED", "#0F766E"
+    "#F4EDD0", "#C8102E", "#18C5B8", "#0284C7", "#F59E0B", "#DC2626",
+    "#22C55E", "#FACC15", "#1E293B", "#E2E8F0", "#7C3AED", "#0F766E"
 )
 
 @Composable
@@ -79,10 +80,19 @@ fun GarageScreen(
     ownedBuses: List<OwnedBusEntity>,
     profile: PlayerProfileEntity,
     selectedBusId: String,
+    gtLiveryId: String,
+    gtRackEnabled: Boolean = true,
+    gtExhaustEnabled: Boolean = true,
+    gtBullbarEnabled: Boolean = true,
+    gtNeonEnabled: Boolean = true,
     onSelectBus: (String) -> Unit,
     onPurchaseOrEquip: (BusSpec) -> Unit,
     onCustomize: (String, String, String, InteriorTheme) -> Unit,
+    onSelectGtLivery: (String) -> Unit,
+    onToggleGtPart: (String) -> Unit = {},
     onUpgrade: (String, Boolean) -> Unit,
+    engineView: Boolean = false,
+    onToggleEngineView: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -167,6 +177,32 @@ fun GarageScreen(
                             Text("${ownedBuses.size}/${buses.size} flota", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = QuetzalCyan)
                         }
                     }
+                }
+                Spacer(Modifier.weight(1f))
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (engineView) HighwayAmber.copy(alpha = 0.28f) else CockpitPanel)
+                        .border(1.5.dp, if (engineView) HighwayAmber else QuetzalCyan.copy(alpha = 0.55f), RoundedCornerShape(50))
+                        .clickable(onClick = onToggleEngineView)
+                        .padding(horizontal = 12.dp)
+                        .testTag("garage_engine_view_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Build,
+                        contentDescription = if (engineView) "Ver autobús" else "Ver motor 3D diésel",
+                        tint = if (engineView) HighwayAmber else QuetzalCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (engineView) "VER BUS" else "MOTOR 3D",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (engineView) HighwayAmber else QuetzalCyan
+                    )
                 }
             }
 
@@ -416,6 +452,139 @@ fun GarageScreen(
                                     )
                                 }
                             }
+                            if (selected.bodyStyle == "CHICKEN" || selected.id == "chicken_quetzal") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("LIBREAS DE GUATEMALA (${GUATEMALAN_LIVERIES.size})", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = HighwayAmber)
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = QuetzalCyan.copy(alpha = 0.16f),
+                                        modifier = Modifier.border(1.dp, QuetzalCyan.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                    ) {
+                                        Text("KIT CHROME GT PRO", style = MaterialTheme.typography.labelSmall, color = QuetzalCyan, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    GUATEMALAN_LIVERIES.chunked(2).forEach { pair ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                            pair.forEach { preset ->
+                                                val isSel = preset.id == gtLiveryId
+                                                val pCol = parseHexColor(preset.primaryHex, QuetzalCyan)
+                                                val aCol = parseHexColor(preset.accentHex, HighwayAmber)
+                                                val sCol = parseHexColor(preset.stripeHex, Color.White)
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(if (isSel) QuetzalCyan.copy(alpha = 0.18f) else CockpitCard)
+                                                        .border(
+                                                            if (isSel) 1.6.dp else 1.dp,
+                                                            if (isSel) QuetzalCyan else GlassBorder.copy(alpha = 0.65f),
+                                                            RoundedCornerShape(10.dp)
+                                                        )
+                                                        .clickable { onSelectGtLivery(preset.id) }
+                                                        .testTag("gt_livery_${preset.id}")
+                                                ) {
+                                                    // Authentic tri-stripe livery preview bar
+                                                    Row(modifier = Modifier.fillMaxWidth().height(5.dp)) {
+                                                        Box(Modifier.weight(1.4f).fillMaxHeight().background(pCol))
+                                                        Box(Modifier.weight(1f).fillMaxHeight().background(aCol))
+                                                        Box(Modifier.weight(0.6f).fillMaxHeight().background(sCol))
+                                                    }
+                                                    Column(
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.SpaceBetween
+                                                        ) {
+                                                            Text(
+                                                                text = preset.shortName,
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (isSel) QuetzalCyan else TextPrimary,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                            if (isSel) {
+                                                                Icon(Icons.Default.CheckCircle, contentDescription = "Activa", tint = RouteEmerald, modifier = Modifier.size(14.dp))
+                                                            }
+                                                        }
+                                                        Text(
+                                                            text = "${preset.route} • ${preset.plateText}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = TextSecondary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text("PIEZAS 3D GT (TUNING)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = QuetzalCyan)
+                                val modParts = listOf(
+                                    Triple("rack", "Parrilla Techo", gtRackEnabled),
+                                    Triple("exhaust", "Doble Escape", gtExhaustEnabled),
+                                    Triple("bullbar", "Mataburros + Luz", gtBullbarEnabled),
+                                    Triple("neon", "Neón LED Noct.", gtNeonEnabled)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    modParts.chunked(2).forEach { pair ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                            pair.forEach { (partKey, label, enabled) ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(48.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(if (enabled) RouteEmerald.copy(alpha = 0.16f) else CockpitCard)
+                                                        .border(
+                                                            if (enabled) 1.4.dp else 1.dp,
+                                                            if (enabled) RouteEmerald else GlassBorder.copy(alpha = 0.6f),
+                                                            RoundedCornerShape(10.dp)
+                                                        )
+                                                        .clickable { onToggleGtPart(partKey) }
+                                                        .padding(horizontal = 10.dp)
+                                                        .testTag("gt_mod_$partKey"),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = if (enabled) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (enabled) TextPrimary else TextSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Surface(
+                                                        shape = RoundedCornerShape(50),
+                                                        color = if (enabled) RouteEmerald.copy(alpha = 0.25f) else Color(0x28FFFFFF)
+                                                    ) {
+                                                        Text(
+                                                            text = if (enabled) "ON" else "OFF",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (enabled) RouteEmerald else TextSecondary,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             Text("COLOR PRINCIPAL", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             ColorSwatchRow(
                                 selectedHex = owned.primaryColorHex,
@@ -529,7 +698,7 @@ private fun GarageTab(label: String, icon: androidx.compose.ui.graphics.vector.I
 @Composable
 private fun ColorSwatchRow(selectedHex: String, onPick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        PAINT_SWATCHES.chunked(5).forEach { rowSwatches ->
+        PAINT_SWATCHES.chunked(6).forEach { rowSwatches ->
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 rowSwatches.forEach { hex ->
                     val col = parseHexColor(hex, QuetzalCyan)
