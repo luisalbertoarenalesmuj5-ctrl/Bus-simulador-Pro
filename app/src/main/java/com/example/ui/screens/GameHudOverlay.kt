@@ -401,9 +401,9 @@ fun GameHudOverlay(
                 if (hud.playerMode == PlayerMode.DRIVING) {
                     HudIconCircle(
                         icon = Icons.Default.Cameraswitch,
-                        desc = "Cambiar cámara",
-                        active = hud.cameraMode == CameraMode.COCKPIT,
-                        accent = HighwayAmber,
+                        desc = "Cámara: ${hud.cameraMode.label}",
+                        active = hud.cameraMode == CameraMode.COCKPIT || hud.cameraMode == CameraMode.PASSENGER || hud.cameraMode == CameraMode.CINEMATIC,
+                        accent = if (hud.cameraMode == CameraMode.PASSENGER) RouteEmerald else HighwayAmber,
                         onClick = { vm.simulation.cycleCamera() },
                         tag = "hud_camera_button"
                     )

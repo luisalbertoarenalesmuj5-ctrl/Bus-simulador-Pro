@@ -170,7 +170,8 @@ class GuatemalanBusMod {
         exhaustEnabled: Boolean = true,
         bullbarEnabled: Boolean = true,
         neonEnabled: Boolean = true,
-        inCockpit: Boolean = false
+        inCockpit: Boolean = false,
+        yOffset: Float = 0f
     ) {
         val qm = quadMesh ?: return
         val preset = findGtLivery(presetId)
@@ -182,7 +183,7 @@ class GuatemalanBusMod {
             sx: Float, sy: Float, sz: Float
         ) {
             Matrix.setIdentityM(scratchModel, 0)
-            Matrix.translateM(scratchModel, 0, x, 0f, z)
+            Matrix.translateM(scratchModel, 0, x, yOffset, z)
             Matrix.rotateM(scratchModel, 0, yDeg, 0f, 1f, 0f)
             Matrix.rotateM(scratchModel, 0, pitchDeg, 1f, 0f, 0f)
             Matrix.rotateM(scratchModel, 0, rollDeg, 0f, 0f, 1f)
@@ -206,10 +207,28 @@ class GuatemalanBusMod {
             ryDeg: Float = 0f
         ) {
             setupBusFrame(lx, ly, lz, rxDeg = rxDeg, ryDeg = ryDeg, sx = sx, sy = sy, sz = sz)
+            // Material-aware PBR roughness & metallic for chrome trim, rubber mudflaps & mirror glass
+            val isBrightChrome = r > 0.80f && g > 0.83f && b > 0.86f && emissive < 0.35f
+            val isMirrorGlass = b > r + 0.14f && g > r + 0.08f && alpha >= 0.99f && emissive <= 0.25f
+            val isMatteRubber = r < 0.15f && g < 0.15f && b < 0.16f && emissive < 0.05f
+            val rough = when {
+                isMirrorGlass -> 0.06f
+                isBrightChrome -> 0.12f
+                isMatteRubber -> 0.90f
+                emissive >= 0.45f -> 0.12f
+                else -> 0.40f
+            }
+            val metal = when {
+                isMirrorGlass -> 0.94f
+                isBrightChrome -> 0.96f
+                else -> 0.0f
+            }
             GLES20.glUniform3f(shader.uColorTint, r, g, b)
             GLES20.glUniform1f(shader.uAlpha, alpha)
             GLES20.glUniform1f(shader.uUseTex, 0f)
             GLES20.glUniform1f(shader.uEmissive, emissive)
+            GLES20.glUniform1f(shader.uMatRoughness, rough)
+            GLES20.glUniform1f(shader.uMatMetallic, metal)
             unitBoxMesh.draw(shader)
         }
 
@@ -228,6 +247,8 @@ class GuatemalanBusMod {
             GLES20.glUniform1f(shader.uAlpha, alpha)
             GLES20.glUniform1f(shader.uUseTex, 1f)
             GLES20.glUniform1f(shader.uEmissive, emissive)
+            GLES20.glUniform1f(shader.uMatRoughness, 0.22f)
+            GLES20.glUniform1f(shader.uMatMetallic, 0.14f)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
             qm.draw(shader)
@@ -492,5 +513,8 @@ class GuatemalanBusMod {
                 drawBox(0f, 0.16f, -4.56f, 1.65f, 0.04f, 0.08f, preset.glowR, preset.glowG, preset.glowB, emissive = neonPulse, alpha = 0.75f)
             }
         }
+        // Restore default world PBR state cleanly after Raymundo mod finishes
+        GLES20.glUniform1f(shader.uMatRoughness, 0.56f)
+        GLES20.glUniform1f(shader.uMatMetallic, 0.0f)
     }
 }

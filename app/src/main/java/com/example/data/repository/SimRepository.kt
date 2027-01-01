@@ -66,36 +66,51 @@ class SimRepository(
 
     suspend fun ensureInitialized() {
         val existing = dao.getProfileOnce()
-        val raymundo = config.getBus("chicken_quetzal")
+        val starter = config.getBus("urbano_gt42")
         if (existing == null) {
-            dao.saveProfile(PlayerProfileEntity(activeBusId = raymundo.id))
-            val starter = config.getBus("urbano_gt42")
+            dao.saveProfile(PlayerProfileEntity(activeBusId = starter.id))
             dao.upsertOwnedBus(
                 OwnedBusEntity(
                     busId = starter.id,
                     primaryColorHex = starter.defaultPrimaryColor,
                     accentColorHex = starter.defaultAccentColor,
-                    interiorTheme = "CLASSIC"
-                )
-            )
-            dao.upsertOwnedBus(
-                OwnedBusEntity(
-                    busId = raymundo.id,
-                    primaryColorHex = raymundo.defaultPrimaryColor,
-                    accentColorHex = raymundo.defaultAccentColor,
                     interiorTheme = "QUETZAL"
                 )
             )
         } else {
-            if (dao.getOwnedBus(raymundo.id) == null) {
+            val oldRaymundo = dao.getOwnedBus("chicken_quetzal")
+            val currentUrbano = dao.getOwnedBus(starter.id)
+            if (currentUrbano == null) {
                 dao.upsertOwnedBus(
                     OwnedBusEntity(
-                        busId = raymundo.id,
-                        primaryColorHex = raymundo.defaultPrimaryColor,
-                        accentColorHex = raymundo.defaultAccentColor,
-                        interiorTheme = "QUETZAL"
+                        busId = starter.id,
+                        primaryColorHex = oldRaymundo?.primaryColorHex ?: starter.defaultPrimaryColor,
+                        accentColorHex = oldRaymundo?.accentColorHex ?: starter.defaultAccentColor,
+                        interiorTheme = oldRaymundo?.interiorTheme ?: "QUETZAL",
+                        engineLevel = oldRaymundo?.engineLevel ?: 1,
+                        brakeLevel = oldRaymundo?.brakeLevel ?: 1,
+                        fuelRatio = oldRaymundo?.fuelRatio ?: 0.92f,
+                        damageRatio = oldRaymundo?.damageRatio ?: 0f
                     )
                 )
+            } else if (oldRaymundo != null) {
+                // Preserve player upgrades/paint when migrating from deleted chicken_quetzal
+                dao.upsertOwnedBus(
+                    currentUrbano.copy(
+                        primaryColorHex = oldRaymundo.primaryColorHex,
+                        accentColorHex = oldRaymundo.accentColorHex,
+                        interiorTheme = "QUETZAL",
+                        engineLevel = maxOf(currentUrbano.engineLevel, oldRaymundo.engineLevel),
+                        brakeLevel = maxOf(currentUrbano.brakeLevel, oldRaymundo.brakeLevel)
+                    )
+                )
+            }
+            if (oldRaymundo != null) {
+                dao.reassignDriversBus("chicken_quetzal", starter.id)
+                dao.deleteOwnedBus("chicken_quetzal")
+            }
+            if (existing.activeBusId == "chicken_quetzal" || config.buses.none { it.id == existing.activeBusId }) {
+                dao.saveProfile(existing.copy(activeBusId = starter.id))
             }
         }
     }

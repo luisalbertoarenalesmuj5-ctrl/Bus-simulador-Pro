@@ -96,7 +96,9 @@ enum class PlayerMode {
 
 enum class CameraMode(val label: String) {
     CHASE("Exterior"),
-    COCKPIT("Interior"),
+    COCKPIT("Conductor"),
+    PASSENGER("Pasajero"),
+    CINEMATIC("Cinemática"),
     TOP_DOWN("Aérea")
 }
 

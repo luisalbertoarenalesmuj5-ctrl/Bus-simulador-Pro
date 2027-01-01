@@ -58,6 +58,9 @@ class SimRenderer(
     private var deliveryVanModel: GlbModel? = null
     private var cargoTruck6x6Model: GlbModel? = null
     private var mrapModel: GlbModel? = null
+    private var trafficCityBusModel: GlbModel? = null
+    private var trafficCoachModel: GlbModel? = null
+    private var trafficMinibusModel: GlbModel? = null
 
     // Environment & Prop GLBs
     private var pineTreeModel: GlbModel? = null
@@ -159,6 +162,13 @@ class SimRenderer(
     private var trafficOfficerModel: GlbSkinnedModel? = null
     private var fireCaptainModel: GlbSkinnedModel? = null
     private var stationFirefighterModel: GlbSkinnedModel? = null
+    private var grandfatherModel: GlbSkinnedModel? = null
+    private var retiredGardenerModel: GlbSkinnedModel? = null
+    private var childModel: GlbSkinnedModel? = null
+    private var oldManModel: GlbSkinnedModel? = null
+
+    private var prevAyudanteZ: Float = 1.2f
+    private var ayudanteFacingDeg: Float = 180f
 
     private var frameTimeSec: Float = 0f
     private var activeFogStart: Float = 60f
@@ -171,8 +181,7 @@ class SimRenderer(
     private var lastCockpitFrameNs: Long = 0L
 
     private fun glbPathForBus(busId: String): String = when (busId) {
-        "urbano_gt42" -> "models/city_bus.glb"
-        "chicken_quetzal" -> "models/vintage_bus.glb"
+        "urbano_gt42" -> "models/vintage_bus.glb"
         "microbus_atitlan" -> "models/minibus.glb"
         "escolar_amarillo" -> "models/school_bus.glb"
         "turistico_colonial" -> "models/touring_coach.glb"
@@ -293,6 +302,9 @@ class SimRenderer(
         deliveryVanModel = GlbModel.loadFromAssets(context, "models/delivery_van_01.glb")
         cargoTruck6x6Model = GlbModel.loadFromAssets(context, "models/cargo_truck_6x6.glb")
         mrapModel = GlbModel.loadFromAssets(context, "models/mrap_4x4.glb")
+        trafficCityBusModel = GlbModel.loadFromAssets(context, "models/city_bus.glb")
+        trafficCoachModel = GlbModel.loadFromAssets(context, "models/touring_coach.glb")
+        trafficMinibusModel = GlbModel.loadFromAssets(context, "models/minibus.glb")
 
         // Environment, trees, street props & landmark buildings
         pineTreeModel = GlbModel.loadFromAssets(context, "models/pine_tree.glb")
@@ -389,8 +401,12 @@ class SimRenderer(
         trafficOfficerModel = GlbSkinnedModel.loadFromAssets(context, "models/traffic_officer.glb")
         fireCaptainModel = GlbSkinnedModel.loadFromAssets(context, "models/fire_captain.glb")
         stationFirefighterModel = GlbSkinnedModel.loadFromAssets(context, "models/station_firefighter.glb")
+        grandfatherModel = GlbSkinnedModel.loadFromAssets(context, "models/grandfather_with_cane.glb")
+        retiredGardenerModel = GlbSkinnedModel.loadFromAssets(context, "models/retired_gardener.glb")
+        childModel = GlbSkinnedModel.loadFromAssets(context, "models/child.glb")
+        oldManModel = GlbSkinnedModel.loadFromAssets(context, "models/old_man.glb")
 
-        val startId = sim.activeBusSpec?.id ?: "chicken_quetzal"
+        val startId = sim.activeBusSpec?.id ?: "urbano_gt42"
         activeBusModelPath = ""
         garageBusModelPath = ""
         activeBusModel = null
@@ -487,12 +503,28 @@ class SimRenderer(
             sidewalkMb.quad(sw.x1 - cx1, 0.01f, sw.z1 - cz1, 0f, 0f, sw.x1 - cx1, yTop, sw.z1 - cz1, 0f, 1f, sw.x2 - cx1, yTop, sw.z2 - cz1, 1f, 1f, sw.x2 - cx1, 0.01f, sw.z2 - cz1, 1f, 0f, -nx, 0f, -nz, 0.55f, 0.57f, 0.60f)
             sidewalkMb.quad(sw.x2 + cx1, 0.01f, sw.z2 + cz1, 0f, 0f, sw.x2 + cx1, yTop, sw.z2 + cz1, 0f, 1f, sw.x1 + cx1, yTop, sw.z1 + cz1, 1f, 1f, sw.x1 + cx1, 0.01f, sw.z1 + cz1, 1f, 0f, nx, 0f, nz, 0.55f, 0.57f, 0.60f)
         }
-        // Raised concrete boarding pads under EVERY off-road bus shelter
+        // Raised concrete boarding pads & yellow-charcoal no-parking curb markings under EVERY off-road bus shelter
         for (sh in w.busShelters) {
             val isSide = abs(sh.rotYDeg) == 90f
             val pw = if (isSide) 4.4f else 7.2f
             val pd = if (isSide) 7.2f else 4.4f
             sidewalkMb.addBox(sh.x, 0.055f, sh.z, pw, 0.09f, pd, 0.68f, 0.72f, 0.76f)
+            // Alternating crisp yellow/charcoal curb safety blocks along the roadside edge of the boarding pad
+            val segCount = 6
+            val segLen = 7.2f / segCount
+            val roadEdgeDir = if (sh.rotYDeg == 180f) -1f else if (sh.rotYDeg == 0f) 1f else if (sh.rotYDeg == -90f) -1f else 1f
+            for (k in 0 until segCount) {
+                val isYellow = (k % 2 == 0)
+                val cr = if (isYellow) 0.94f else 0.19f
+                val cg = if (isYellow) 0.74f else 0.21f
+                val cb = if (isYellow) 0.14f else 0.24f
+                val along = -3.6f + segLen * (k + 0.5f)
+                if (isSide) {
+                    sidewalkMb.addBox(sh.x + roadEdgeDir * 2.18f, 0.068f, sh.z + along, 0.16f, 0.11f, segLen * 0.98f, cr, cg, cb)
+                } else {
+                    sidewalkMb.addBox(sh.x + along, 0.068f, sh.z + roadEdgeDir * 2.18f, segLen * 0.98f, 0.11f, 0.16f, cr, cg, cb)
+                }
+            }
         }
         // Zebra crosswalk stripes & stop lines at every signalized intersection
         for (cw in w.crosswalks) {
@@ -640,9 +672,12 @@ class SimRenderer(
         }
 
         // Trees, street lamps, and STOP/SPEED_LIMIT signs are rendered as real 3D GLBs in drawWorldProps()
-        // Keep simple painted boards for CITY_SIGN and CHECKPOINT markers
+        // Keep simple painted boards only for CITY_SIGN and CHECKPOINT markers
+        // STOP, SPEED_LIMIT, DIRECTION, and WARNING are rendered dynamically in 3D in drawWorldGlbProps()
         for (s in w.signs) {
-            if (s.kind.name == "STOP" || s.kind.name == "SPEED_LIMIT") continue
+            if (s.kind.name == "STOP" || s.kind.name == "SPEED_LIMIT" ||
+                s.kind.name == "DIRECTION" || s.kind.name == "WARNING"
+            ) continue
             propsMb.addCylinderY(s.x, 0f, s.z, 0.08f, 3.2f, 6, 0.65f, 0.68f, 0.72f)
             val sr = if (s.kind.name == "CHECKPOINT") 0.96f else 0.09f
             val sg = if (s.kind.name == "CHECKPOINT") 0.68f else 0.58f
@@ -683,12 +718,14 @@ class SimRenderer(
         val speedNorm = if (sim.isPlaying && sim.playerMode == PlayerMode.DRIVING) {
             (kotlin.math.abs(sim.speedMs) / 28f).coerceIn(0f, 1f)
         } else 0f
-        val inCockpit = sim.playerMode == PlayerMode.DRIVING && (sim.cameraMode == CameraMode.COCKPIT || sim.inBusAisle)
-        val targetFov = if (sim.isPlaying && sim.playerMode == PlayerMode.DRIVING && sim.cameraMode == CameraMode.CHASE) {
-            55f + speedNorm * 8.0f
-        } else if (inCockpit) {
-            70f + speedNorm * 4.0f
-        } else 56f
+        val inCockpit = sim.playerMode == PlayerMode.DRIVING && (sim.cameraMode == CameraMode.COCKPIT || sim.cameraMode == CameraMode.PASSENGER || sim.inBusAisle)
+        val targetFov = when {
+            sim.isPlaying && sim.playerMode == PlayerMode.DRIVING && sim.cameraMode == CameraMode.CHASE -> 55f + speedNorm * 8.0f
+            sim.isPlaying && sim.playerMode == PlayerMode.DRIVING && sim.cameraMode == CameraMode.CINEMATIC -> 50f + speedNorm * 4.5f
+            sim.playerMode == PlayerMode.DRIVING && sim.cameraMode == CameraMode.PASSENGER -> 64f + speedNorm * 2.5f
+            inCockpit -> 70f + speedNorm * 4.0f
+            else -> 56f
+        }
         currentFovDeg += (targetFov - currentFovDeg) * 0.08f
         val nearPlane = if (inCockpit) 0.12f else 0.35f
         Matrix.perspectiveM(projMatrix, 0, currentFovDeg, viewportAspect, nearPlane, 900f)
@@ -722,6 +759,8 @@ class SimRenderer(
         currentWorldWetness = wetness
         GLES20.glUniform1f(worldShader.uWetness, wetness)
         GLES20.glUniform1f(worldShader.uUltraQuality, ultraFactor)
+        GLES20.glUniform1f(worldShader.uMatRoughness, 0.56f)
+        GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
         GLES20.glUniform1i(worldShader.uTex, 0)
 
         // Draw static textured world (layered to prevent z-fighting)
@@ -747,6 +786,9 @@ class SimRenderer(
 
         // Draw imported 3D bus shelters with illuminated light boxes
         drawBusShelters(isDark)
+
+        // Draw 3D street benches, commercial storefront signs/awnings & warm nocturnal streetlamp pools
+        drawUrbanStreetLife(isDark)
 
         // Draw imported 3D buildings, houses, trees, street lamps, signs, barriers & food carts
         drawWorldGlbProps(isDark)
@@ -777,7 +819,7 @@ class SimRenderer(
                 primaryHex = sim.busPrimaryHex,
                 accentHex = sim.busAccentHex,
                 lightsOn = sim.lightsOn || isDark,
-                braking = sim.controls.brake > 0.12f,
+                braking = sim.brakeLightsActive,
                 leftBlink = (sim.leftSignal || sim.hazardsOn) && sim.signalBlinkOn,
                 rightBlink = (sim.rightSignal || sim.hazardsOn) && sim.signalBlinkOn,
                 doorAnim = sim.doorAnim,
@@ -786,7 +828,7 @@ class SimRenderer(
                 pitchDeg = sim.bodyPitchDeg,
                 rollDeg = sim.bodyRollDeg
             )
-            if (sim.playerMode == PlayerMode.DRIVING && (sim.cameraMode == CameraMode.COCKPIT || sim.inBusAisle)) {
+            if (sim.playerMode == PlayerMode.DRIVING && (sim.cameraMode == CameraMode.COCKPIT || sim.cameraMode == CameraMode.PASSENGER || sim.inBusAisle)) {
                 drawCockpitInterior(busSpec)
             }
         }
@@ -1061,27 +1103,65 @@ class SimRenderer(
             val yaw = h + sim.camYawOffset
             when (sim.cameraMode) {
                 CameraMode.CHASE -> {
-                    val dist = (sim.activeBusSpec?.length ?: 10f) * 1.48f
+                    val baseDist = (sim.activeBusSpec?.length ?: 10f) * 1.48f
+                    val dist = baseDist + sim.camLagOffset + (kotlin.math.abs(sim.speedMs) * 0.032f).coerceAtMost(0.95f)
                     val pitchRad = sim.camPitchDeg.coerceIn(6f, 32f) * VecMath.DEG_TO_RAD
-                    eyeX = sim.busX - sin(yaw) * cos(pitchRad) * dist
-                    eyeY = 3.8f + sin(pitchRad) * dist * 0.55f
-                    eyeZ = sim.busZ - cos(yaw) * cos(pitchRad) * dist
+                    val swayShift = (sim.bodyRollDeg * 0.06f).coerceIn(-0.28f, 0.28f)
+                    eyeX = sim.busX - sin(yaw) * cos(pitchRad) * dist + cos(h) * swayShift
+                    eyeY = 3.8f + sin(pitchRad) * dist * 0.55f + sim.suspHeaveY * 0.25f
+                    eyeZ = sim.busZ - cos(yaw) * cos(pitchRad) * dist - sin(h) * swayShift
                     lookX = sim.busX + sin(h) * 6f
-                    lookY = 2.1f
+                    lookY = 2.1f + sim.suspHeaveY * 0.18f
                     lookZ = sim.busZ + cos(h) * 6f
                 }
                 CameraMode.COCKPIT -> {
                     val sw = activeBusModel?.steeringWheelPos
-                    val isGtCab = sim.activeBusSpec?.let { it.bodyStyle == "CHICKEN" || it.id == "chicken_quetzal" } == true
+                    val isGtCab = sim.activeBusSpec?.let { it.id == "urbano_gt42" || it.bodyStyle == "CHICKEN" } == true
                     val frontOff = if (sw != null) sw[2] - (if (isGtCab) 0.76f else 0.64f) else 4.30f
                     val driverSideX = sw?.get(0) ?: 0.52f
-                    val eyeHeight = if (sw != null) sw[1] + (if (isGtCab) 0.40f else 0.44f) else 1.80f
+                    val seatBounceY = sim.suspHeaveY * 0.34f
+                    val seatTiltPitch = (-sim.bodyPitchDeg * 0.14f).coerceIn(-0.6f, 0.6f)
+                    val eyeHeight = (if (sw != null) sw[1] + (if (isGtCab) 0.40f else 0.44f) else 1.80f) + seatBounceY
                     eyeX = sim.busX + sin(h) * frontOff + cos(h) * driverSideX
                     eyeY = eyeHeight
                     eyeZ = sim.busZ + cos(h) * frontOff - sin(h) * driverSideX
                     lookX = eyeX + sin(yaw) * 28f
-                    lookY = eyeY - (if (isGtCab) 3.05f else 2.4f)
+                    lookY = eyeY - (if (isGtCab) 3.05f else 2.4f) + seatTiltPitch
                     lookZ = eyeZ + cos(yaw) * 28f
+                }
+                CameraMode.PASSENGER -> {
+                    val specP = sim.activeBusSpec
+                    val lenP = specP?.length ?: 10.4f
+                    val widP = specP?.width ?: 2.5f
+                    val seatYP = when {
+                        specP?.bodyStyle == "MICRO" -> 1.12f
+                        specP?.bodyStyle == "DOUBLE_DECK" -> 1.32f
+                        else -> 1.38f
+                    }
+                    // Seated passenger window-seat eye view looking across the salon, driver & road ahead
+                    val sidePx = -(widP * 0.28f).coerceAtMost(0.74f)
+                    val seatPz = lenP * 0.18f - 1.48f
+                    val eyePitch = sim.camPitchDeg.coerceIn(-12f, 18f) * VecMath.DEG_TO_RAD
+                    val pYaw = h + sim.camYawOffset * 1.15f + 0.12f
+                    eyeX = sim.busX + sin(h) * seatPz + cos(h) * sidePx
+                    eyeY = seatYP + 0.74f + sim.suspHeaveY * 0.32f
+                    eyeZ = sim.busZ + cos(h) * seatPz - sin(h) * sidePx
+                    lookX = eyeX + sin(pYaw) * cos(eyePitch) * 18f
+                    lookY = eyeY - 0.62f + sin(eyePitch) * 10f - (sim.bodyPitchDeg * 0.08f).coerceIn(-0.4f, 0.4f)
+                    lookZ = eyeZ + cos(pYaw) * cos(eyePitch) * 18f
+                }
+                CameraMode.CINEMATIC -> {
+                    val lenC = sim.activeBusSpec?.length ?: 10.4f
+                    val sweep = (System.nanoTime() / 4_800_000_000.0).toFloat()
+                    val orbitAngle = h + sin(sweep * 0.72f) * 1.38f + 0.55f
+                    val distC = lenC * (1.28f + 0.22f * cos(sweep * 0.55f))
+                    val elevC = 2.45f + 1.35f * (0.5f + 0.5f * sin(sweep * 0.92f))
+                    eyeX = sim.busX + sin(orbitAngle) * distC
+                    eyeY = elevC
+                    eyeZ = sim.busZ + cos(orbitAngle) * distC
+                    lookX = sim.busX + sin(h) * 1.4f
+                    lookY = 1.75f
+                    lookZ = sim.busZ + cos(h) * 1.4f
                 }
                 CameraMode.TOP_DOWN -> {
                     eyeX = sim.busX - sin(h) * 14f
@@ -1096,11 +1176,12 @@ class SimRenderer(
         var shakeX = 0f
         var shakeY = 0f
         if (sim.isPlaying) {
-            val amp = sim.cameraShake * 0.42f + sim.cobbleVib * 0.14f
+            // Soft damped low-frequency air-ride vibration (tactile feedback with zero dizziness!)
+            val amp = (sim.cameraShake * 0.30f + sim.cobbleVib * 0.085f).coerceAtMost(0.28f)
             if (amp > 0.002f) {
                 val t = (System.nanoTime() / 1_000_000_000.0).toFloat()
-                shakeX = sin(t * 47.0f) * amp * 0.65f
-                shakeY = cos(t * 59.0f) * amp
+                shakeX = sin(t * 18.0f) * amp * 0.45f
+                shakeY = cos(t * 23.0f) * amp * 0.75f
             }
         }
         camPos[0] = eyeX + shakeX; camPos[1] = eyeY + shakeY; camPos[2] = eyeZ
@@ -1327,6 +1408,42 @@ class SimRenderer(
                     val ewRb = if (ewG) 0.38f else 0.10f
                     drawBoxTransformed(px + 1.8f, 0.08f, pz, 2.8f, 0.02f, 3.2f, 0f, 0f, 0f, ewRr, ewRg, ewRb, emissive = 0.78f, alpha = 0.14f)
                 }
+
+                // Live 3D Pedestrian Crossing Signal Heads (semáforos peatonales) at eye level, LOD-culled
+                val dPole = VecMath.dist2D(px, pz, camPos[0], camPos[2])
+                if (dPole < 108f) {
+                    val blinkPed = ((System.nanoTime() / 240_000_000L) % 2L) == 0L
+                    val walkNSRem = sim.pedestrianGreenRemainingSec(sig.id, "NS")
+                    val walkEWRem = sim.pedestrianGreenRemainingSec(sig.id, "EW")
+                    val walkNS = sim.canPedestrianCross(sig.id, "NS") && (walkNSRem > 2.4f || blinkPed)
+                    val walkEW = sim.canPedestrianCross(sig.id, "EW") && (walkEWRem > 2.4f || blinkPed)
+                    val pedY = 2.68f
+                    // Signal box facing pedestrians crossing NS road (along EW crosswalks)
+                    drawBoxTransformed(px, pedY, pz, 0.44f, 0.74f, 0.32f, 0f, 0f, 0f, 0.11f, 0.13f, 0.16f)
+                    drawBoxTransformed(px, pedY + 0.17f, pz + 0.18f, 0.24f, 0.24f, 0.05f, 0f, 0f, 0f, if (!walkNS) 1.0f else 0.22f, 0.10f, 0.08f, emissive = if (!walkNS) 0.96f else 0.05f)
+                    drawBoxTransformed(px, pedY - 0.17f, pz + 0.18f, 0.24f, 0.24f, 0.05f, 0f, 0f, 0f, 0.08f, if (walkNS) 0.96f else 0.18f, if (walkNS) 0.48f else 0.08f, emissive = if (walkNS) 0.96f else 0.05f)
+                    drawBoxTransformed(px, pedY + 0.17f, pz - 0.18f, 0.24f, 0.24f, 0.05f, 0f, 0f, 0f, if (!walkNS) 1.0f else 0.22f, 0.10f, 0.08f, emissive = if (!walkNS) 0.96f else 0.05f)
+                    drawBoxTransformed(px, pedY - 0.17f, pz - 0.18f, 0.24f, 0.24f, 0.05f, 0f, 0f, 0f, 0.08f, if (walkNS) 0.96f else 0.18f, if (walkNS) 0.48f else 0.08f, emissive = if (walkNS) 0.96f else 0.05f)
+                    // Signal box facing pedestrians crossing EW road (along NS crosswalks)
+                    drawBoxTransformed(px, pedY, pz, 0.32f, 0.74f, 0.44f, 0f, 0f, 0f, 0.11f, 0.13f, 0.16f)
+                    drawBoxTransformed(px + 0.18f, pedY + 0.17f, pz, 0.05f, 0.24f, 0.24f, 0f, 0f, 0f, if (!walkEW) 1.0f else 0.22f, 0.10f, 0.08f, emissive = if (!walkEW) 0.96f else 0.05f)
+                    drawBoxTransformed(px + 0.18f, pedY - 0.17f, pz, 0.05f, 0.24f, 0.24f, 0f, 0f, 0f, 0.08f, if (walkEW) 0.96f else 0.18f, if (walkEW) 0.48f else 0.08f, emissive = if (walkEW) 0.96f else 0.05f)
+                    drawBoxTransformed(px - 0.18f, pedY + 0.17f, pz, 0.05f, 0.24f, 0.24f, 0f, 0f, 0f, if (!walkEW) 1.0f else 0.22f, 0.10f, 0.08f, emissive = if (!walkEW) 0.96f else 0.05f)
+                    drawBoxTransformed(px - 0.18f, pedY - 0.17f, pz, 0.05f, 0.24f, 0.24f, 0f, 0f, 0f, 0.08f, if (walkEW) 0.96f else 0.18f, if (walkEW) 0.48f else 0.08f, emissive = if (walkEW) 0.96f else 0.05f)
+                    // Minimalist glowing walking-person / stop-hand silhouette bars on close poles
+                    if (dPole < 54f) {
+                        val figColorR = if (walkNS) 0.85f else 1f
+                        val figColorG = if (walkNS) 1.0f else 0.82f
+                        val figColorB = if (walkNS) 0.92f else 0.78f
+                        drawBoxTransformed(px, pedY + (if (walkNS) -0.17f else 0.17f), pz + 0.21f, 0.06f, 0.13f, 0.02f, 0f, 0f, if (walkNS) -14f else 0f, figColorR, figColorG, figColorB, emissive = 1f)
+                        drawBoxTransformed(px, pedY + (if (walkNS) -0.17f else 0.17f), pz - 0.21f, 0.06f, 0.13f, 0.02f, 0f, 0f, if (walkNS) 14f else 0f, figColorR, figColorG, figColorB, emissive = 1f)
+                        val figEwR = if (walkEW) 0.85f else 1f
+                        val figEwG = if (walkEW) 1.0f else 0.82f
+                        val figEwB = if (walkEW) 0.92f else 0.78f
+                        drawBoxTransformed(px + 0.21f, pedY + (if (walkEW) -0.17f else 0.17f), pz, 0.02f, 0.13f, 0.06f, 0f, if (walkEW) -14f else 0f, 0f, figEwR, figEwG, figEwB, emissive = 1f)
+                        drawBoxTransformed(px - 0.21f, pedY + (if (walkEW) -0.17f else 0.17f), pz, 0.02f, 0.13f, 0.06f, 0f, if (walkEW) 14f else 0f, 0f, figEwR, figEwG, figEwB, emissive = 1f)
+                    }
+                }
             }
         }
     }
@@ -1372,6 +1489,118 @@ class SimRenderer(
                 drawBoxTransformed(s.x + 2.3f, 3.45f, s.z, 0.42f, 0.26f, 0.42f, s.rotYDeg, 0f, 0f, 1.0f, 0.72f, 0.14f, emissive = 1.0f, alpha = 0.95f)
             }
         }
+    }
+
+    /**
+     * Renders 3D wooden/wrought-iron street benches (bancas), illuminated commercial storefront
+     * signs & awnings (rótulos comerciales), and warm nocturnal streetlamp pavement light pools,
+     * all distance-culled for consistent Android FPS.
+     */
+    private fun drawUrbanStreetLife(isDark: Boolean) {
+        val maxDist = sim.settings.graphicsQuality.drawDistance
+        val benchDist = minOf(maxDist * 0.40f, 102f)
+        val signDist = minOf(maxDist * 0.48f, 138f)
+        val lampPoolDist = minOf(maxDist * 0.44f, 120f)
+
+        // 1. 3D Wooden & Wrought-Iron Street Benches beside every bus shelter and urban plaza
+        GLES20.glUniform1f(worldShader.uMatRoughness, 0.72f)
+        GLES20.glUniform1f(worldShader.uMatMetallic, 0.18f)
+        for (s in sim.world.busShelters) {
+            val isSide = abs(s.rotYDeg) == 90f
+            val bx = if (isSide) s.x else s.x + 2.95f
+            val bz = if (isSide) s.z + 2.95f else s.z
+            if (sim.world.roadClearance(bx, bz) < 1.8f || !isVisible(bx, bz, benchDist, 6f)) continue
+            drawStreetBench3D(bx, bz, s.rotYDeg)
+        }
+        val plazaBenches = arrayOf(
+            floatArrayOf(15.5f, -18.5f, 180f),
+            floatArrayOf(-15.5f, 18.5f, 0f),
+            floatArrayOf(-190f, -29.5f, 180f),
+            floatArrayOf(-346f, 134f, -90f),
+            floatArrayOf(-188f, 268f, 0f)
+        )
+        for (pb in plazaBenches) {
+            if (sim.world.roadClearance(pb[0], pb[1]) >= 1.8f && isVisible(pb[0], pb[1], benchDist, 6f)) {
+                drawStreetBench3D(pb[0], pb[1], pb[2])
+            }
+        }
+
+        // 2. Illuminated Commercial Storefront Signs & Striped Awnings (rótulos comerciales)
+        val signEmissive = if (isDark) 0.88f else 0.18f
+        val awningPalette = arrayOf(
+            floatArrayOf(0.84f, 0.22f, 0.18f), // café / bakery crimson
+            floatArrayOf(0.10f, 0.56f, 0.48f), // pharmacy / market emerald
+            floatArrayOf(0.16f, 0.44f, 0.80f), // mini-super / travel cobalt
+            floatArrayOf(0.92f, 0.58f, 0.14f)  // tienda / comedor amber
+        )
+        GLES20.glUniform1f(worldShader.uMatRoughness, 0.42f)
+        GLES20.glUniform1f(worldShader.uMatMetallic, 0.22f)
+        sim.world.buildings.forEachIndexed { idx, b ->
+            if (!b.explorable) return@forEachIndexed
+            val sx = b.x + b.doorOffsetX
+            val sz = b.z + b.doorOffsetZ
+            if (!isVisible(sx, sz, signDist, 10f)) return@forEachIndexed
+            val tint = awningPalette[idx % awningPalette.size]
+            val isSideDoor = abs(b.doorOffsetX) > abs(b.doorOffsetZ)
+            val rotY = if (isSideDoor) (if (b.doorOffsetX > 0f) 90f else -90f) else (if (b.doorOffsetZ > 0f) 0f else 180f)
+            val ryRad = Math.toRadians(rotY.toDouble()).toFloat()
+            val fx = sin(ryRad)
+            val fz = cos(ryRad)
+            // Striped fabric storefront awning tilted slightly downward
+            drawBoxTransformed(sx + fx * 0.72f, 2.95f, sz + fz * 0.72f, 3.2f, 0.10f, 1.45f, rotY, 16f, 0f, tint[0], tint[1], tint[2])
+            drawBoxTransformed(sx + fx * 0.72f, 2.98f, sz + fz * 0.72f, 0.62f, 0.10f, 1.46f, rotY, 16f, 0f, 0.96f, 0.95f, 0.92f)
+            // Framed commercial neon/LED fascia signboard
+            drawBoxTransformed(sx + fx * 0.24f, 3.72f, sz + fz * 0.24f, 3.6f, 0.76f, 0.22f, rotY, 0f, 0f, 0.14f, 0.16f, 0.20f)
+            drawBoxTransformed(
+                sx + fx * 0.36f, 3.72f, sz + fz * 0.36f,
+                3.28f, 0.56f, 0.06f, rotY, 0f, 0f,
+                tint[0] * 0.95f + 0.05f, tint[1] * 0.95f + 0.05f, tint[2] * 0.95f + 0.05f,
+                emissive = signEmissive
+            )
+            // Subtle warm sidewalk glow spill outside active shops at dusk/night/rain
+            if (isDark || sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM) {
+                drawBoxTransformed(
+                    sx + fx * 1.45f, 0.075f, sz + fz * 1.45f,
+                    3.8f, 0.02f, 2.6f, rotY, 0f, 0f,
+                    1.0f, 0.88f, 0.64f, emissive = 0.78f, alpha = if (isDark) 0.16f else 0.09f
+                )
+            }
+        }
+        // Reset default PBR state
+        GLES20.glUniform1f(worldShader.uMatRoughness, 0.56f)
+        GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
+
+        // 3. Warm Nocturnal Streetlamp Pavement Light Pools (lively night avenues!)
+        if (isDark || sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM) {
+            val poolAlpha = if (isDark) 0.13f else 0.07f
+            for (l in sim.world.lamps) {
+                if (!isVisible(l.x, l.z, lampPoolDist, 10f)) continue
+                drawBoxTransformed(l.x, 0.058f, l.z, 5.2f, 0.015f, 5.2f, 0f, 0f, 0f, 1.0f, 0.86f, 0.54f, emissive = 0.82f, alpha = poolAlpha)
+            }
+        }
+    }
+
+    private fun drawStreetBench3D(bx: Float, bz: Float, rotYDeg: Float) {
+        val ryRad = Math.toRadians(rotYDeg.toDouble()).toFloat()
+        val rx = cos(ryRad)
+        val rz = -sin(ryRad)
+        val fx = sin(ryRad)
+        val fz = cos(ryRad)
+        // Wrought-iron end legs & armrest frames
+        for (side in floatArrayOf(-0.68f, 0.68f)) {
+            val lx = bx + rx * side
+            val lz = bz + rz * side
+            drawBoxTransformed(lx, 0.24f, lz, 0.08f, 0.46f, 0.56f, rotYDeg, 0f, 0f, 0.16f, 0.18f, 0.21f)
+            drawBoxTransformed(lx - fx * 0.22f, 0.62f, lz - fz * 0.22f, 0.08f, 0.44f, 0.08f, rotYDeg, -10f, 0f, 0.16f, 0.18f, 0.21f)
+            drawBoxTransformed(lx, 0.58f, lz, 0.07f, 0.06f, 0.54f, rotYDeg, 0f, 0f, 0.18f, 0.20f, 0.23f)
+        }
+        // Hardwood seat slats
+        drawBoxTransformed(bx + fx * 0.14f, 0.45f, bz + fz * 0.14f, 1.56f, 0.06f, 0.16f, rotYDeg, 0f, 0f, 0.54f, 0.34f, 0.18f)
+        drawBoxTransformed(bx, 0.45f, bz, 1.56f, 0.06f, 0.16f, rotYDeg, 0f, 0f, 0.48f, 0.30f, 0.15f)
+        drawBoxTransformed(bx - fx * 0.14f, 0.45f, bz - fz * 0.14f, 1.56f, 0.06f, 0.16f, rotYDeg, 0f, 0f, 0.52f, 0.32f, 0.17f)
+        // Hardwood backrest slats
+        drawBoxTransformed(bx - fx * 0.24f, 0.68f, bz - fz * 0.24f, 1.56f, 0.13f, 0.06f, rotYDeg, -10f, 0f, 0.52f, 0.32f, 0.17f)
+        drawBoxTransformed(bx - fx * 0.27f, 0.85f, bz - fz * 0.27f, 1.56f, 0.13f, 0.06f, rotYDeg, -10f, 0f, 0.48f, 0.30f, 0.15f)
     }
 
     private fun drawWorldGlbProps(isDark: Boolean) {
@@ -1604,15 +1833,50 @@ class SimRenderer(
             }
         }
 
-        // Real 3D Stop & Speed Limit signs
+        // Real 3D Stop, Speed Limit, Direction & Warning Traffic Signs
+        val signReflect = if (isDark) 0.42f else 0.04f
         for (s in sim.world.signs) {
             if (!isVisible(s.x, s.z, propDist, 8f)) continue
-            val m = when (s.kind.name) {
-                "STOP" -> stopSignModel
-                "SPEED_LIMIT" -> speedLimitSignModel
-                else -> null
-            } ?: continue
-            m.draw(worldShader, s.x, 0.02f, s.z, s.rotYDeg, 1.15f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+            when (s.kind.name) {
+                "STOP" -> stopSignModel?.draw(worldShader, s.x, 0.02f, s.z, s.rotYDeg, 1.15f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                "SPEED_LIMIT" -> speedLimitSignModel?.draw(worldShader, s.x, 0.02f, s.z, s.rotYDeg, 1.15f, vpMatrix, modelMatrix, mvpMatrix, nightFactor)
+                "DIRECTION" -> {
+                    val ryRad = Math.toRadians(s.rotYDeg.toDouble()).toFloat()
+                    val rx = cos(ryRad)
+                    val rz = -sin(ryRad)
+                    val fx = sin(ryRad)
+                    val fz = cos(ryRad)
+                    GLES20.glUniform1f(worldShader.uMatRoughness, 0.34f)
+                    GLES20.glUniform1f(worldShader.uMatMetallic, 0.42f)
+                    // Twin galvanized steel posts
+                    drawBoxTransformed(s.x - rx * 0.62f, 1.8f, s.z - rz * 0.62f, 0.12f, 3.6f, 0.12f, s.rotYDeg, 0f, 0f, 0.64f, 0.68f, 0.72f)
+                    drawBoxTransformed(s.x + rx * 0.62f, 1.8f, s.z + rz * 0.62f, 0.12f, 3.6f, 0.12f, s.rotYDeg, 0f, 0f, 0.64f, 0.68f, 0.72f)
+                    // Reflective green highway directional plate with white frame & arrow chevron
+                    drawBoxTransformed(s.x, 3.25f, s.z, 2.24f, 1.04f, 0.12f, s.rotYDeg, 0f, 0f, 0.94f, 0.96f, 0.97f, emissive = signReflect * 0.6f)
+                    drawBoxTransformed(s.x + fx * 0.07f, 3.25f, s.z + fz * 0.07f, 2.04f, 0.84f, 0.04f, s.rotYDeg, 0f, 0f, 0.04f, 0.50f, 0.28f, emissive = signReflect)
+                    drawBoxTransformed(s.x + fx * 0.10f, 3.36f, s.z + fz * 0.10f, 1.32f, 0.12f, 0.03f, s.rotYDeg, 0f, 0f, 0.96f, 0.97f, 0.98f, emissive = signReflect * 0.9f)
+                    drawBoxTransformed(s.x + fx * 0.10f, 3.12f, s.z + fz * 0.10f, 0.92f, 0.10f, 0.03f, s.rotYDeg, 0f, 0f, 0.96f, 0.97f, 0.98f, emissive = signReflect * 0.9f)
+                    drawBoxTransformed(s.x + rx * 0.68f + fx * 0.10f, 3.24f, s.z + rz * 0.68f + fz * 0.10f, 0.26f, 0.10f, 0.03f, s.rotYDeg, 0f, -45f, 0.96f, 0.97f, 0.98f, emissive = signReflect * 0.9f)
+                    GLES20.glUniform1f(worldShader.uMatRoughness, 0.56f)
+                    GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
+                }
+                "WARNING" -> {
+                    val ryRad = Math.toRadians(s.rotYDeg.toDouble()).toFloat()
+                    val fx = sin(ryRad)
+                    val fz = cos(ryRad)
+                    GLES20.glUniform1f(worldShader.uMatRoughness, 0.36f)
+                    GLES20.glUniform1f(worldShader.uMatMetallic, 0.35f)
+                    drawBoxTransformed(s.x, 1.55f, s.z, 0.12f, 3.1f, 0.12f, s.rotYDeg, 0f, 0f, 0.62f, 0.66f, 0.70f)
+                    // High-visibility yellow diamond caution plate with black border & alert bar
+                    drawBoxTransformed(s.x, 3.05f, s.z, 0.96f, 0.96f, 0.08f, s.rotYDeg, 0f, 45f, 0.12f, 0.12f, 0.14f)
+                    drawBoxTransformed(s.x + fx * 0.05f, 3.05f, s.z + fz * 0.05f, 0.84f, 0.84f, 0.04f, s.rotYDeg, 0f, 45f, 0.98f, 0.78f, 0.08f, emissive = signReflect)
+                    drawBoxTransformed(s.x + fx * 0.08f, 3.14f, s.z + fz * 0.08f, 0.12f, 0.36f, 0.03f, s.rotYDeg, 0f, 0f, 0.10f, 0.10f, 0.12f)
+                    drawBoxTransformed(s.x + fx * 0.08f, 2.86f, s.z + fz * 0.08f, 0.12f, 0.11f, 0.03f, s.rotYDeg, 0f, 0f, 0.10f, 0.10f, 0.12f)
+                    GLES20.glUniform1f(worldShader.uMatRoughness, 0.56f)
+                    GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
+                }
+                else -> Unit
+            }
         }
 
         // Real 3D Trees (Pine, Oak, Fan Palm) with smart LOD + frustum culling
@@ -2055,7 +2319,7 @@ class SimRenderer(
                     lightsOn = isDark,
                     liveryTint = tint
                 )
-                if (bay.busId == "chicken_quetzal") {
+                if (bay.busId == "urbano_gt42") {
                     guatemalanBusMod.draw(
                         shader = worldShader,
                         unitBoxMesh = unitBoxMesh,
@@ -2163,12 +2427,16 @@ class SimRenderer(
             val isDefaultColor = primaryHex.equals(spec.defaultPrimaryColor, ignoreCase = true)
             val tintRgb = if (isDefaultColor) null else VecMath.hexToRgb(primaryHex)
             val spinDeg = wheelSpin * VecMath.RAD_TO_DEG
-            val steerDeg = -steerVisual * 26f
+            val steerLeftDeg = if (!garagePreviewMode) sim.steerAngleLeftDeg else -steerVisual * 26f
+            val steerRightDeg = if (!garagePreviewMode) sim.steerAngleRightDeg else -steerVisual * 26f
             val wheelSteerAnim = steerVisual * 115f
             val isDark = sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f
             val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else 0.15f
-            val inCockpitView = !garagePreviewMode && sim.playerMode == PlayerMode.DRIVING && (sim.cameraMode == CameraMode.COCKPIT || sim.inBusAisle)
-            val isGtBus = spec.bodyStyle == "CHICKEN" || spec.id == "chicken_quetzal"
+            val inCockpitView = !garagePreviewMode && sim.playerMode == PlayerMode.DRIVING && (sim.cameraMode == CameraMode.COCKPIT || sim.cameraMode == CameraMode.PASSENGER || sim.inBusAisle)
+            val isGtBus = spec.id == "urbano_gt42" || spec.bodyStyle == "CHICKEN"
+
+            // Real 2nd-order spring-damper air-suspension body heave (grounded wheels stay planted!)
+            val suspHeaveY = if (!garagePreviewMode) sim.suspHeaveY else 0f
 
             if (inCockpitView) {
                 GLES20.glUniform1f(worldShader.uWetness, 0f)
@@ -2176,7 +2444,7 @@ class SimRenderer(
             glbBus.draw(
                 shader = worldShader,
                 worldX = x,
-                worldY = 0.02f,
+                worldY = 0.02f + suspHeaveY,
                 worldZ = z,
                 rotYDeg = yDeg,
                 scale = 1.0f,
@@ -2200,15 +2468,26 @@ class SimRenderer(
                     isDark -> 0.10f
                     else -> 0f
                 },
-                interiorRedOverride = isGtBus && com.example.data.model.findGtLivery(sim.settings.gtLiveryId).usesRealAssets
+                interiorRedOverride = isGtBus && com.example.data.model.findGtLivery(sim.settings.gtLiveryId).usesRealAssets,
+                wheelWorldYOffsetProvider = if (!garagePreviewMode) {
+                    { nodeName ->
+                        when (nodeName) {
+                            "Wheel_Front_L" -> sim.wheelJounceFrontL
+                            "Wheel_Front_R" -> sim.wheelJounceFrontR
+                            "Wheel_Rear_L", "Wheel_Drive_L", "Wheel_Tag_L" -> sim.wheelJounceRearL
+                            "Wheel_Rear_R", "Wheel_Drive_R", "Wheel_Tag_R" -> sim.wheelJounceRearR
+                            else -> 0f
+                        }
+                    }
+                } else null
             ) { nodeName, outM ->
                 when (nodeName) {
                     "Wheel_Front_L" -> {
-                        Matrix.rotateM(outM, 0, steerDeg, 0f, 1f, 0f)
+                        Matrix.rotateM(outM, 0, steerLeftDeg, 0f, 1f, 0f)
                         Matrix.rotateM(outM, 0, spinDeg, 1f, 0f, 0f)
                     }
                     "Wheel_Front_R" -> {
-                        Matrix.rotateM(outM, 0, steerDeg, 0f, 1f, 0f)
+                        Matrix.rotateM(outM, 0, steerRightDeg, 0f, 1f, 0f)
                         Matrix.rotateM(outM, 0, -spinDeg, 1f, 0f, 0f)
                     }
                     "Wheel_Rear_L", "Wheel_Drive_L", "Wheel_Tag_L" -> {
@@ -2301,7 +2580,7 @@ class SimRenderer(
                     scale = 0.84f,
                     fanAngleDeg = sim.engineFanPhase * VecMath.RAD_TO_DEG,
                     boost = sim.turboBoostBar,
-                    isCatYellow = spec.bodyStyle != "CHICKEN" && spec.id != "chicken_quetzal" && spec.id.hashCode() % 2 == 0,
+                    isCatYellow = spec.id != "urbano_gt42" && spec.bodyStyle != "CHICKEN" && spec.id.hashCode() % 2 == 0,
                     withHoodLid = true,
                     hoodLidY = liftY,
                     hoodLidPitchDeg = -lidTilt
@@ -2313,10 +2592,11 @@ class SimRenderer(
                 drawSeatedBusPassengers(spec, x, z, headingRad, pitchDeg, rollDeg)
             }
 
-            // Render plush GT salon interior trim (pleated velvet curtains, típico frieze, glowing dome lamps)
-            // visible both inside COCKPIT mode and through the transparent windows in CHASE & GARAGE modes!
+            // Render plush GT salon trim (pleated velvet curtains, típico frieze, glowing dome lamps)
+            // + unified ultra-detailed 3D coach seating, overhead racks, stanchions, grab straps & driver seat on ALL buses!
             if (isGtBus) {
                 drawGtSalonTrim(
+                    spec = spec,
                     x = x, z = z,
                     yDeg = yDeg,
                     pitchDeg = pitchDeg,
@@ -2324,6 +2604,19 @@ class SimRenderer(
                     isDark = isDark,
                     lightsBright = lightsOn || isDark,
                     inCockpitView = inCockpitView
+                )
+            }
+            if (!garagePreviewMode || inCockpitView) {
+                drawUniversalBusSalon(
+                    spec = spec,
+                    x = x, z = z,
+                    yDeg = yDeg,
+                    pitchDeg = pitchDeg,
+                    rollDeg = rollDeg,
+                    isDark = isDark,
+                    lightsBright = lightsOn || isDark,
+                    inCockpitView = inCockpitView,
+                    isGtBus = isGtBus
                 )
             }
 
@@ -2396,7 +2689,7 @@ class SimRenderer(
             }
 
             // Render custom Guatemalan "Transportes Raymundo" mod decals & 3D chrome parts!
-            val isRaymundoMod = spec.bodyStyle == "CHICKEN" || spec.id == "chicken_quetzal"
+            val isRaymundoMod = spec.id == "urbano_gt42" || spec.bodyStyle == "CHICKEN"
             if (isRaymundoMod) {
                 guatemalanBusMod.draw(
                     shader = worldShader,
@@ -2417,7 +2710,8 @@ class SimRenderer(
                     exhaustEnabled = sim.settings.gtExhaustEnabled,
                     bullbarEnabled = sim.settings.gtBullbarEnabled,
                     neonEnabled = sim.settings.gtNeonEnabled,
-                    inCockpit = inCockpitView
+                    inCockpit = inCockpitView,
+                    yOffset = suspHeaveY
                 )
             }
 
@@ -2461,6 +2755,22 @@ class SimRenderer(
                 val sb = if (isRedSchool) 0.12f else 0.08f
                 glbLocalGlow(-wid * 0.34f, hgt + 0.06f, -len * 0.38f, 0.30f, 0.14f, 0.20f, sr, sg, sb, 1.0f, 0.95f)
                 glbLocalGlow(wid * 0.34f, hgt + 0.06f, -len * 0.38f, 0.30f, 0.14f, 0.20f, sr, sg, sb, 1.0f, 0.95f)
+            }
+
+            // Realistic 3D exterior bus details (plates, dual-convex mirrors, animated wipers, luggage bays, mudflaps, exhaust, tire shadows)
+            if (!inCockpitView) {
+                drawBusExteriorDetails(
+                    spec = spec,
+                    x = x, z = z,
+                    yDeg = yDeg,
+                    pitchDeg = pitchDeg,
+                    rollDeg = rollDeg,
+                    suspHeaveY = suspHeaveY,
+                    doorAnim = doorAnim,
+                    isRaymundoMod = isRaymundoMod,
+                    garagePreviewMode = garagePreviewMode,
+                    lightsOn = lightsOn
+                )
             }
 
             // Dynamic diesel soot exhaust puffs (Cummins/DT466 roll-coal under heavy throttle) + Jake Brake tip puff
@@ -2604,6 +2914,180 @@ class SimRenderer(
         @Suppress("UNUSED_VARIABLE") val unused = cosH + sinH
     }
 
+    /**
+     * Photorealistic 3D exterior bus trim & mechanical details for ALL vehicles (GT, Coach, City, Micro, Double-Deck, School):
+     * embossed metallic license plates, animated exterior wipers, dual-convex coach side mirrors,
+     * underbody luggage compartment seams & chrome T-latches, stainless rub-rails, rear rubber mudflaps,
+     * twin-wall chrome exhaust tailpipe, chrome nose emblem bar, illuminated entry step treads & wheel contact shadows.
+     */
+    private fun drawBusExteriorDetails(
+        spec: BusSpec,
+        x: Float, z: Float,
+        yDeg: Float,
+        pitchDeg: Float,
+        rollDeg: Float,
+        suspHeaveY: Float,
+        doorAnim: Float,
+        isRaymundoMod: Boolean,
+        garagePreviewMode: Boolean,
+        lightsOn: Boolean
+    ) {
+        val len = spec.length
+        val wid = spec.width
+        val halfW = wid * 0.5f
+        val halfL = len * 0.5f
+        val hgt = spec.height
+        val chrR = 0.86f; val chrG = 0.89f; val chrB = 0.94f
+
+        gtCabinMesh.ensureBuilt()
+        val bodyMat = FloatArray(16)
+        Matrix.setIdentityM(bodyMat, 0)
+        Matrix.translateM(bodyMat, 0, x, suspHeaveY, z)
+        Matrix.rotateM(bodyMat, 0, yDeg, 0f, 1f, 0f)
+        Matrix.rotateM(bodyMat, 0, pitchDeg, 1f, 0f, 0f)
+        Matrix.rotateM(bodyMat, 0, rollDeg, 0f, 0f, 1f)
+
+        fun extPart(
+            mesh: MeshData?,
+            lx: Float, ly: Float, lz: Float,
+            sx: Float, sy: Float, sz: Float,
+            r: Float, g: Float, b: Float,
+            rough: Float = 0.45f,
+            metal: Float = 0.0f,
+            em: Float = 0.04f,
+            rxDeg: Float = 0f, ryDeg: Float = 0f, rzDeg: Float = 0f
+        ) {
+            if (mesh == null) return
+            System.arraycopy(bodyMat, 0, modelMatrix, 0, 16)
+            Matrix.translateM(modelMatrix, 0, lx, ly, lz)
+            if (ryDeg != 0f) Matrix.rotateM(modelMatrix, 0, ryDeg, 0f, 1f, 0f)
+            if (rxDeg != 0f) Matrix.rotateM(modelMatrix, 0, rxDeg, 1f, 0f, 0f)
+            if (rzDeg != 0f) Matrix.rotateM(modelMatrix, 0, rzDeg, 0f, 0f, 1f)
+            Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+            GLES20.glUniform3f(worldShader.uColorTint, r, g, b)
+            GLES20.glUniform1f(worldShader.uAlpha, 1f)
+            GLES20.glUniform1f(worldShader.uUseTex, 0f)
+            GLES20.glUniform1f(worldShader.uEmissive, em)
+            GLES20.glUniform1f(worldShader.uMatRoughness, rough)
+            GLES20.glUniform1f(worldShader.uMatMetallic, metal)
+            mesh.draw(worldShader)
+        }
+
+        // 1. Tight grounded contact shadows directly beneath each wheel axle footprint (independent of body heave)
+        val frontAxleZ = len * 0.30f
+        val rearAxleZ = -len * 0.28f
+        val trackX = halfW - 0.16f
+        val sinH = sin(yDeg * VecMath.DEG_TO_RAD)
+        val cosH = cos(yDeg * VecMath.DEG_TO_RAD)
+        for (az in floatArrayOf(frontAxleZ, rearAxleZ)) {
+            for (side in floatArrayOf(-1f, 1f)) {
+                val wx = x + sinH * az + cosH * (side * trackX)
+                val wz = z + cosH * az - sinH * (side * trackX)
+                drawShadowBlob(wx, wz, 0.56f, 1.18f, yDeg, alpha = 0.72f, yOffset = 0.056f)
+            }
+        }
+
+        // 2. Front & Rear Embossed Metallic License Plates ("matrículas") with recessed frame & GT blue header strip
+        // (Raymundo mod buses render their own custom textured plate_gt.png decals on front/rear bumpers)
+        if (!isRaymundoMod) {
+            val plateLightEm = if (lightsOn) 0.38f else 0.10f
+            for (pDir in floatArrayOf(1f, -1f)) {
+                val pz = if (pDir > 0f) halfL + 0.025f else -(halfL + 0.025f)
+                val py = if (pDir > 0f) 0.52f else 0.62f
+                // Dark aluminum plate surround
+                extPart(unitBoxMesh, 0f, py, pz, 0.44f, 0.22f, 0.024f, 0.10f, 0.11f, 0.13f, rough = 0.34f, metal = 0.65f)
+                // White reflective embossed aluminum face
+                extPart(unitBoxMesh, 0f, py, pz + pDir * 0.014f, 0.40f, 0.18f, 0.012f, 0.94f, 0.95f, 0.97f, rough = 0.26f, metal = 0.35f, em = plateLightEm)
+                // Guatemala sky-blue header band + crisp dark stamped character bars
+                extPart(unitBoxMesh, 0f, py + 0.062f, pz + pDir * 0.021f, 0.38f, 0.036f, 0.008f, 0.14f, 0.46f, 0.82f, rough = 0.32f, em = plateLightEm * 0.7f)
+                for (ci in -3..3) {
+                    if (ci == -1) continue
+                    extPart(unitBoxMesh, ci * 0.044f, py - 0.018f, pz + pDir * 0.022f, 0.024f, 0.072f, 0.006f, 0.10f, 0.12f, 0.16f, rough = 0.55f)
+                }
+            }
+
+            // 3. Detailed Brushed-Chrome Front Grille Crest Bar & matte rubber rear mudflaps
+            extPart(unitBoxMesh, 0f, 0.86f, halfL + 0.018f, wid * 0.52f, 0.042f, 0.032f, chrR, chrG, chrB, rough = 0.12f, metal = 0.96f, em = 0.14f)
+            extPart(gtCabinMesh.cylinderZMesh, 0f, 0.86f, halfL + 0.034f, 0.16f, 0.16f, 0.024f, 0.96f, 0.76f, 0.20f, rough = 0.16f, metal = 0.92f, em = 0.18f)
+            for (side in floatArrayOf(-1f, 1f)) {
+                extPart(unitBoxMesh, side * (halfW - 0.22f), 0.34f, rearAxleZ - 0.62f, 0.42f, 0.36f, 0.035f, 0.08f, 0.09f, 0.10f, rough = 0.92f)
+                extPart(unitBoxMesh, side * (halfW - 0.22f), 0.18f, rearAxleZ - 0.638f, 0.36f, 0.024f, 0.008f, 0.95f, 0.72f, 0.12f, rough = 0.32f, em = if (lightsOn) 0.38f else 0.10f)
+            }
+        }
+        // Twin-wall brushed stainless rear exhaust tailpipe (universal across all buses)
+        extPart(gtCabinMesh.cylinderZMesh, -halfW * 0.64f, 0.38f, -halfL - 0.06f, 0.12f, 0.12f, 0.32f, 0.72f, 0.76f, 0.82f, rough = 0.18f, metal = 0.94f, em = 0.08f)
+        extPart(gtCabinMesh.cylinderZMesh, -halfW * 0.64f, 0.38f, -halfL - 0.21f, 0.088f, 0.088f, 0.04f, 0.06f, 0.06f, 0.07f, rough = 0.95f)
+
+        // 4. Exterior Animated Twin 3D Windshield Wipers (visible in Chase, Cinematic & Garage views)
+        val wiperActiveNow = !garagePreviewMode && (sim.wipersOn || sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM)
+        val wiperDeg = if (wiperActiveNow) {
+            val cycle = (frameTimeSec * 2.2f) % 2.0f
+            val s = if (cycle < 1.0f) sin(cycle * 3.1415927f) else 0f
+            s * 54f - 18f
+        } else -18f
+        val wsZ = halfL - if (isRaymundoMod) 0.34f else 0.14f
+        val wsY = if (spec.bodyStyle == "MICRO") 1.24f else 1.48f
+        for (px in floatArrayOf(-wid * 0.18f, wid * 0.18f)) {
+            val wr = wiperDeg * VecMath.DEG_TO_RAD
+            val bladeLen = (hgt * 0.22f).coerceIn(0.46f, 0.68f)
+            val bx = px + sin(wr) * (bladeLen * 0.45f)
+            val by = wsY + cos(wr) * (bladeLen * 0.45f)
+            extPart(gtCabinMesh.cylinderZMesh, px, wsY, wsZ + 0.03f, 0.042f, 0.042f, 0.04f, 0.10f, 0.11f, 0.13f, rough = 0.72f)
+            extPart(unitBoxMesh, bx, by, wsZ + 0.045f, 0.022f, bladeLen, 0.016f, 0.09f, 0.10f, 0.12f, rough = 0.80f, rxDeg = -14f, rzDeg = -wiperDeg)
+        }
+
+        // 5. Dual-Convex Sculpted Exterior Coach Side Mirrors & 6. Underbody Luggage Bay Seams/Latches
+        // (Raymundo mod buses carry their own West Coast chrome mirrors, side fuel tank & battery box)
+        if (!isRaymundoMod) {
+            for (side in floatArrayOf(-1f, 1f)) {
+                val mY = (hgt * 0.66f).coerceIn(1.75f, 2.25f)
+                val mZ = halfL - 0.18f
+                extPart(gtCabinMesh.cylinderYMesh, side * (halfW + 0.16f), mY + 0.16f, mZ, 0.028f, 0.36f, 0.028f, 0.12f, 0.13f, 0.16f, rough = 0.38f, metal = 0.65f, rzDeg = side * 66f)
+                extPart(gtCabinMesh.cylinderYMesh, side * (halfW + 0.24f), mY, mZ, 0.024f, 0.26f, 0.024f, 0.12f, 0.13f, 0.16f, rough = 0.38f, metal = 0.65f)
+                // Main mirror housing + wide-angle convex lower mirror pod
+                extPart(unitBoxMesh, side * (halfW + 0.29f), mY, mZ + 0.02f, 0.10f, 0.38f, 0.16f, 0.10f, 0.12f, 0.15f, rough = 0.26f, metal = 0.45f)
+                extPart(unitBoxMesh, side * (halfW + 0.29f), mY - 0.26f, mZ + 0.02f, 0.09f, 0.14f, 0.13f, 0.10f, 0.12f, 0.15f, rough = 0.26f, metal = 0.45f)
+                extPart(unitBoxMesh, side * (halfW + 0.29f), mY, mZ - 0.064f, 0.082f, 0.34f, 0.010f, 0.56f, 0.72f, 0.84f, rough = 0.06f, metal = 0.94f, em = 0.14f)
+            }
+
+            // 6. Underbody Luggage Compartment Bay Seams, Chrome T-Handle Latches ("maleteros") & Stainless Rub-Rails
+            val baySpan = (len * 0.34f).coerceAtLeast(2.2f)
+            val bayZStart = baySpan * 0.5f - 0.3f
+            val numBays = if (spec.bodyStyle == "MICRO") 2 else 3
+            val bayStep = baySpan / numBays
+            for (side in floatArrayOf(-1f, 1f)) {
+                val sx = side * (halfW + 0.012f)
+                // Lower brushed-stainless protective rub rail running between wheel arches
+                extPart(unitBoxMesh, sx, 0.48f, -0.15f, 0.024f, 0.048f, baySpan + 0.4f, chrR, chrG, chrB, rough = 0.14f, metal = 0.94f, em = 0.08f)
+                // Recessed compartment seam lines + chrome T-handle latches
+                for (bi in 0 until numBays) {
+                    val bz = bayZStart - bi * bayStep
+                    extPart(unitBoxMesh, sx + side * 0.004f, 0.72f, bz + bayStep * 0.48f, 0.010f, 0.54f, 0.016f, 0.08f, 0.09f, 0.11f, rough = 0.72f)
+                    extPart(unitBoxMesh, sx + side * 0.008f, 0.62f, bz, 0.018f, 0.044f, 0.096f, chrR, chrG, chrB, rough = 0.14f, metal = 0.96f, em = 0.10f)
+                }
+            }
+        }
+
+        // 7. Illuminated Non-Slip Entry Boarding Steps visible right inside doorway when door opens!
+        if (!garagePreviewMode && doorAnim > 0.08f) {
+            val stepEm = 0.48f * doorAnim.coerceIn(0f, 1f)
+            val stepX = -(halfW - 0.16f)
+            val stepZ = len * 0.30f
+            for (st in 0..2) {
+                val sy = 0.38f + st * 0.18f
+                extPart(unitBoxMesh, stepX + st * 0.12f, sy, stepZ, 0.24f, 0.036f, 0.88f, 0.20f, 0.22f, 0.26f, rough = 0.82f)
+                extPart(unitBoxMesh, stepX + st * 0.12f - 0.10f, sy + 0.020f, stepZ, 0.032f, 0.010f, 0.84f, 0.98f, 0.84f, 0.16f, rough = 0.38f, em = stepEm)
+            }
+        }
+
+        // Restore default world PBR state cleanly
+        GLES20.glUniform1f(worldShader.uMatRoughness, 0.56f)
+        GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
+    }
+
     private fun drawSeatedBusPassengers(
         spec: BusSpec,
         x: Float, z: Float,
@@ -2652,53 +3136,64 @@ class SimRenderer(
             mesh.draw(worldShader)
         }
 
-        fun drawSeatedFigure(lx: Float, ly: Float, lz: Float, sr: Float, sg: Float, sb: Float, hr: Float, hg: Float, hb: Float, hasCap: Boolean = false) {
+        fun drawSeatedFigure(
+            lx: Float, ly: Float, lz: Float,
+            sr: Float, sg: Float, sb: Float,
+            hr: Float, hg: Float, hb: Float,
+            hasCap: Boolean = false,
+            hairR: Float = 0.14f, hairG: Float = 0.10f, hairB: Float = 0.08f,
+            figScale: Float = 1.0f
+        ) {
+            val s = figScale
             // Seated thighs, knees, lower legs & dark shoes resting toward cabin floor
-            cabinMesh(gtCabinMesh.cylinderZMesh, lx - 0.095f, ly - 0.12f, lz + 0.16f, 0.135f, 0.135f, 0.36f, 0.13f, 0.17f, 0.25f)
-            cabinMesh(gtCabinMesh.cylinderZMesh, lx + 0.095f, ly - 0.12f, lz + 0.16f, 0.135f, 0.135f, 0.36f, 0.13f, 0.17f, 0.25f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx - 0.095f, ly - 0.12f, lz + 0.34f, 0.13f, 0.13f, 0.13f, 0.12f, 0.15f, 0.22f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx + 0.095f, ly - 0.12f, lz + 0.34f, 0.13f, 0.13f, 0.13f, 0.12f, 0.15f, 0.22f)
-            cabinMesh(gtCabinMesh.cylinderYMesh, lx - 0.095f, ly - 0.34f, lz + 0.34f, 0.115f, 0.36f, 0.115f, 0.11f, 0.14f, 0.22f)
-            cabinMesh(gtCabinMesh.cylinderYMesh, lx + 0.095f, ly - 0.34f, lz + 0.34f, 0.115f, 0.36f, 0.115f, 0.11f, 0.14f, 0.22f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx - 0.095f, ly - 0.50f, lz + 0.39f, 0.11f, 0.07f, 0.19f, 0.08f, 0.07f, 0.07f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx + 0.095f, ly - 0.50f, lz + 0.39f, 0.11f, 0.07f, 0.19f, 0.08f, 0.07f, 0.07f)
+            cabinMesh(gtCabinMesh.cylinderZMesh, lx - 0.095f * s, ly - 0.12f * s, lz + 0.16f * s, 0.135f * s, 0.135f * s, 0.36f * s, 0.13f, 0.17f, 0.25f)
+            cabinMesh(gtCabinMesh.cylinderZMesh, lx + 0.095f * s, ly - 0.12f * s, lz + 0.16f * s, 0.135f * s, 0.135f * s, 0.36f * s, 0.13f, 0.17f, 0.25f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx - 0.095f * s, ly - 0.12f * s, lz + 0.34f * s, 0.13f * s, 0.13f * s, 0.13f * s, 0.12f, 0.15f, 0.22f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx + 0.095f * s, ly - 0.12f * s, lz + 0.34f * s, 0.13f * s, 0.13f * s, 0.13f * s, 0.12f, 0.15f, 0.22f)
+            cabinMesh(gtCabinMesh.cylinderYMesh, lx - 0.095f * s, ly - 0.34f * s, lz + 0.34f * s, 0.115f * s, 0.36f * s, 0.115f * s, 0.11f, 0.14f, 0.22f)
+            cabinMesh(gtCabinMesh.cylinderYMesh, lx + 0.095f * s, ly - 0.34f * s, lz + 0.34f * s, 0.115f * s, 0.36f * s, 0.115f * s, 0.11f, 0.14f, 0.22f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx - 0.095f * s, ly - 0.50f * s, lz + 0.39f * s, 0.11f * s, 0.07f * s, 0.19f * s, 0.08f, 0.07f, 0.07f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx + 0.095f * s, ly - 0.50f * s, lz + 0.39f * s, 0.11f * s, 0.07f * s, 0.19f * s, 0.08f, 0.07f, 0.07f)
 
             // Sculpted torso, shoulders & crisp shirt collar
-            cabinMesh(gtCabinMesh.cylinderYMesh, lx, ly + 0.16f, lz - 0.02f, 0.34f, 0.44f, 0.22f, sr, sg, sb, em = 0.10f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.36f, lz - 0.02f, 0.44f, 0.18f, 0.24f, sr, sg, sb, em = 0.10f)
-            cabinMesh(gtCabinMesh.cylinderYMesh, lx, ly + 0.405f, lz + 0.015f, 0.15f, 0.05f, 0.14f, sr * 0.85f + 0.15f, sg * 0.85f + 0.15f, sb * 0.85f + 0.15f, em = 0.08f)
+            cabinMesh(gtCabinMesh.cylinderYMesh, lx, ly + 0.16f * s, lz - 0.02f * s, 0.34f * s, 0.44f * s, 0.22f * s, sr, sg, sb, em = 0.10f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.36f * s, lz - 0.02f * s, 0.44f * s, 0.18f * s, 0.24f * s, sr, sg, sb, em = 0.10f)
+            cabinMesh(gtCabinMesh.cylinderYMesh, lx, ly + 0.405f * s, lz + 0.015f * s, 0.15f * s, 0.05f * s, 0.14f * s, sr * 0.85f + 0.15f, sg * 0.85f + 0.15f, sb * 0.85f + 0.15f, em = 0.08f)
 
             // Articulated upper arms, elbows, forearms & skin-toned hands
-            val armReach = if (hasCap) 0.18f else 0.06f
+            val armReach = (if (hasCap) 0.18f else 0.06f) * s
             val armPitch = if (hasCap) -48f else -24f
             for (side in listOf(-1f, 1f)) {
-                val ax = lx + side * 0.225f
-                cabinMesh(gtCabinMesh.sphereMesh, ax, ly + 0.34f, lz - 0.01f, 0.11f, 0.11f, 0.11f, sr, sg, sb, em = 0.09f)
-                cabinMesh(gtCabinMesh.cylinderYMesh, ax, ly + 0.20f, lz + 0.02f, 0.095f, 0.26f, 0.095f, sr * 0.94f, sg * 0.94f, sb * 0.94f, em = 0.09f, rxDeg = -14f)
-                cabinMesh(gtCabinMesh.cylinderZMesh, ax * 1f - side * 0.02f, ly + 0.08f, lz + 0.12f + armReach * 0.45f, 0.082f, 0.082f, 0.25f + armReach * 0.45f, hr * 0.96f, hg * 0.96f, hb * 0.96f, em = 0.09f, rxDeg = armPitch * 0.22f)
-                cabinMesh(gtCabinMesh.sphereMesh, ax - side * 0.03f, ly + 0.07f, lz + 0.26f + armReach * 0.72f, 0.075f, 0.065f, 0.09f, hr, hg, hb, em = 0.09f)
+                val ax = lx + side * 0.225f * s
+                cabinMesh(gtCabinMesh.sphereMesh, ax, ly + 0.34f * s, lz - 0.01f * s, 0.11f * s, 0.11f * s, 0.11f * s, sr, sg, sb, em = 0.09f)
+                cabinMesh(gtCabinMesh.cylinderYMesh, ax, ly + 0.20f * s, lz + 0.02f * s, 0.095f * s, 0.26f * s, 0.095f * s, sr * 0.94f, sg * 0.94f, sb * 0.94f, em = 0.09f, rxDeg = -14f)
+                cabinMesh(gtCabinMesh.cylinderZMesh, ax - side * 0.02f * s, ly + 0.08f * s, lz + 0.12f * s + armReach * 0.45f, 0.082f * s, 0.082f * s, 0.25f * s + armReach * 0.45f, hr * 0.96f, hg * 0.96f, hb * 0.96f, em = 0.09f, rxDeg = armPitch * 0.22f)
+                cabinMesh(gtCabinMesh.sphereMesh, ax - side * 0.03f * s, ly + 0.07f * s, lz + 0.26f * s + armReach * 0.72f, 0.075f * s, 0.065f * s, 0.09f * s, hr, hg, hb, em = 0.09f)
             }
 
-            // Neck, ears & sculpted oval head with nose, brows & expressive dark eyes
-            cabinMesh(gtCabinMesh.cylinderYMesh, lx, ly + 0.44f, lz + 0.01f, 0.105f, 0.11f, 0.105f, hr * 0.90f, hg * 0.90f, hb * 0.90f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.59f, lz + 0.02f, 0.245f, 0.285f, 0.255f, hr, hg, hb, em = 0.10f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx - 0.12f, ly + 0.59f, lz + 0.01f, 0.045f, 0.07f, 0.055f, hr * 0.90f, hg * 0.90f, hb * 0.90f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx + 0.12f, ly + 0.59f, lz + 0.01f, 0.045f, 0.07f, 0.055f, hr * 0.90f, hg * 0.90f, hb * 0.90f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.575f, lz + 0.142f, 0.042f, 0.058f, 0.045f, hr * 0.95f, hg * 0.90f, hb * 0.88f)
-            // Eyes & subtle eyebrows
-            cabinMesh(gtCabinMesh.sphereMesh, lx - 0.052f, ly + 0.61f, lz + 0.132f, 0.028f, 0.024f, 0.022f, 0.09f, 0.07f, 0.06f)
-            cabinMesh(gtCabinMesh.sphereMesh, lx + 0.052f, ly + 0.61f, lz + 0.132f, 0.028f, 0.024f, 0.022f, 0.09f, 0.07f, 0.06f)
-            cabinMesh(unitBoxMesh, lx - 0.052f, ly + 0.638f, lz + 0.134f, 0.048f, 0.011f, 0.018f, 0.13f, 0.09f, 0.07f)
-            cabinMesh(unitBoxMesh, lx + 0.052f, ly + 0.638f, lz + 0.134f, 0.048f, 0.011f, 0.018f, 0.13f, 0.09f, 0.07f)
+            // Neck, ears & sculpted oval head with nose, brows, sclera+iris eyes & natural mouth contour
+            cabinMesh(gtCabinMesh.cylinderYMesh, lx, ly + 0.44f * s, lz + 0.01f * s, 0.105f * s, 0.11f * s, 0.105f * s, hr * 0.90f, hg * 0.90f, hb * 0.90f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.59f * s, lz + 0.02f * s, 0.245f * s, 0.285f * s, 0.255f * s, hr, hg, hb, em = 0.10f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx - 0.12f * s, ly + 0.59f * s, lz + 0.01f * s, 0.045f * s, 0.07f * s, 0.055f * s, hr * 0.90f, hg * 0.90f, hb * 0.90f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx + 0.12f * s, ly + 0.59f * s, lz + 0.01f * s, 0.045f * s, 0.07f * s, 0.055f * s, hr * 0.90f, hg * 0.90f, hb * 0.90f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.575f * s, lz + 0.142f * s, 0.042f * s, 0.058f * s, 0.045f * s, hr * 0.95f, hg * 0.90f, hb * 0.88f)
+            // Eye sclera whites + dark iris + eyebrows + subtle mouth
+            cabinMesh(gtCabinMesh.sphereMesh, lx - 0.052f * s, ly + 0.61f * s, lz + 0.126f * s, 0.036f * s, 0.026f * s, 0.018f * s, 0.96f, 0.96f, 0.98f, em = 0.18f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx + 0.052f * s, ly + 0.61f * s, lz + 0.126f * s, 0.036f * s, 0.026f * s, 0.018f * s, 0.96f, 0.96f, 0.98f, em = 0.18f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx - 0.052f * s, ly + 0.61f * s, lz + 0.136f * s, 0.021f * s, 0.021f * s, 0.016f * s, 0.08f, 0.06f, 0.05f, em = 0.14f)
+            cabinMesh(gtCabinMesh.sphereMesh, lx + 0.052f * s, ly + 0.61f * s, lz + 0.136f * s, 0.021f * s, 0.021f * s, 0.016f * s, 0.08f, 0.06f, 0.05f, em = 0.14f)
+            cabinMesh(unitBoxMesh, lx - 0.052f * s, ly + 0.638f * s, lz + 0.134f * s, 0.048f * s, 0.011f * s, 0.018f * s, hairR, hairG, hairB)
+            cabinMesh(unitBoxMesh, lx + 0.052f * s, ly + 0.638f * s, lz + 0.134f * s, 0.048f * s, 0.011f * s, 0.018f * s, hairR, hairG, hairB)
+            cabinMesh(unitBoxMesh, lx, ly + 0.525f * s, lz + 0.132f * s, 0.056f * s, 0.012f * s, 0.014f * s, hr * 0.72f, hg * 0.44f, hb * 0.40f)
 
-            // Realistic hair dome or authentic driver peaked cap with gold badge
+            // Realistic varied hair dome or authentic driver peaked cap with gold badge
             if (hasCap) {
-                cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.70f, lz + 0.01f, 0.275f, 0.145f, 0.285f, 0.07f, 0.17f, 0.34f)
-                cabinMesh(unitBoxMesh, lx, ly + 0.672f, lz + 0.145f, 0.225f, 0.028f, 0.145f, 0.04f, 0.09f, 0.18f, rxDeg = 9f)
-                cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.708f, lz + 0.138f, 0.046f, 0.046f, 0.024f, 0.96f, 0.76f, 0.18f, em = 0.28f)
+                cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.70f * s, lz + 0.01f * s, 0.275f * s, 0.145f * s, 0.285f * s, 0.07f, 0.17f, 0.34f)
+                cabinMesh(unitBoxMesh, lx, ly + 0.672f * s, lz + 0.145f * s, 0.225f * s, 0.028f * s, 0.145f * s, 0.04f, 0.09f, 0.18f, rxDeg = 9f)
+                cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.708f * s, lz + 0.138f * s, 0.046f * s, 0.046f * s, 0.024f * s, 0.96f, 0.76f, 0.18f, em = 0.28f)
             } else {
-                cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.688f, lz - 0.01f, 0.265f, 0.15f, 0.275f, 0.14f, 0.10f, 0.08f)
-                cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.61f, lz - 0.095f, 0.23f, 0.18f, 0.14f, 0.13f, 0.09f, 0.07f)
+                cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.688f * s, lz - 0.01f * s, 0.265f * s, 0.15f * s, 0.275f * s, hairR, hairG, hairB)
+                cabinMesh(gtCabinMesh.sphereMesh, lx, ly + 0.61f * s, lz - 0.095f * s, 0.23f * s, 0.18f * s, 0.14f * s, hairR * 0.94f, hairG * 0.94f, hairB * 0.94f)
             }
         }
 
@@ -2723,64 +3218,144 @@ class SimRenderer(
             unitBoxMesh.draw(worldShader)
         }
 
-        // Seated Driver behind steering wheel
+        // Parent bus cabin matrix so all rigged GLB humans lock smoothly to bus heading, pitch & roll
+        val busParentMat = FloatArray(16)
+        Matrix.setIdentityM(busParentMat, 0)
+        Matrix.translateM(busParentMat, 0, x, 0f, z)
+        Matrix.rotateM(busParentMat, 0, yDeg, 0f, 1f, 0f)
+        Matrix.rotateM(busParentMat, 0, pitchDeg, 1f, 0f, 0f)
+        Matrix.rotateM(busParentMat, 0, rollDeg, 0f, 0f, 1f)
+
+        // Subtle warm cabin fill light for skinned interior characters so faces read sharply inside glass!
+        val cabinAmb = floatArrayOf(
+            (ambientColor[0] + if (isDark) 0.36f else 0.22f).coerceAtMost(1.0f),
+            (ambientColor[1] + if (isDark) 0.32f else 0.21f).coerceAtMost(1.0f),
+            (ambientColor[2] + if (isDark) 0.24f else 0.19f).coerceAtMost(1.0f)
+        )
+
+        val busCamDist = VecMath.dist2D(camPos[0], camPos[2], x, z)
+        val cabinLod = if (busCamDist < 24f) 0 else if (busCamDist < 54f) 1 else 2
+
+        // Seated REAL 17-joint rigged GLB Driver behind steering wheel!
         if (showDriver) {
             val sw = activeBusModel?.steeringWheelPos
             val dx = sw?.get(0) ?: 0.62f
             val dz = if (sw != null) sw[2] - 0.56f else len * 0.38f
             val dy = if (sw != null) sw[1] - 0.18f else seatY
-            drawSeatedFigure(dx, dy, dz, 0.09f, 0.70f, 0.66f, 0.84f, 0.66f, 0.52f, hasCap = true)
+            val drv = driverModel
+            if (drv != null) {
+                val headTurn = (-sim.steerVisual * 20f).coerceIn(-24f, 24f)
+                drv.drawInParentTransform(
+                    shader = skinnedShader,
+                    parentMat = busParentMat,
+                    localX = dx,
+                    localY = dy - 0.54f,
+                    localZ = dz + 0.04f,
+                    localRotYDeg = 0f,
+                    scale = 1.0f,
+                    clipName = "Idle",
+                    timeSec = frameTimeSec,
+                    vpMatrix = vpMatrix,
+                    lightDir = lightDir,
+                    lightColor = sunColor,
+                    ambientColor = cabinAmb,
+                    fogColor = fogColor,
+                    fogStart = activeFogStart,
+                    fogEnd = activeFogEnd,
+                    camPos = camPos,
+                    poseOverride = "Sit",
+                    lookYawDeg = headTurn,
+                    lookPitchDeg = -2f,
+                    driveHandsMode = true,
+                    breathPhase = frameTimeSec * 1.95f,
+                    garmentTint = floatArrayOf(0.22f, 0.88f, 0.86f),
+                    blinkAmt = computeBlinkAmt(0.37f, com.example.engine.world.FacialExpression.ALERT),
+                    sitBlend = 1f,
+                    lodLevel = cabinLod
+                )
+                worldShader.use()
+            } else {
+                drawSeatedFigure(dx, dy, dz, 0.09f, 0.70f, 0.66f, 0.84f, 0.66f, 0.52f, hasCap = true)
+            }
         }
 
-        // Animated realistic 3D Ayudante (cobrador) walking the diamond-plate center aisle!
+        // Animated REAL 17-joint rigged 3D Ayudante (cobrador) walking the diamond-plate center aisle!
         if (sim.hasAyudante && showPassengers) {
             val ayZ = sim.ayudanteZ
-            val stride = sin(sim.ayudantePhase)
-            val ayBob = kotlin.math.abs(stride) * 0.042f
-            val ayY = (seatY - 0.14f) + ayBob
-            // Striding articulated legs + dark leather shoes
-            cabinMesh(gtCabinMesh.cylinderYMesh, -0.095f, ayY - 0.27f, ayZ + stride * 0.09f, 0.115f, 0.54f, 0.115f, 0.12f, 0.16f, 0.24f, rxDeg = stride * 18f)
-            cabinMesh(gtCabinMesh.cylinderYMesh, 0.095f, ayY - 0.27f, ayZ - stride * 0.09f, 0.115f, 0.54f, 0.115f, 0.12f, 0.16f, 0.24f, rxDeg = -stride * 18f)
-            cabinMesh(gtCabinMesh.sphereMesh, -0.095f, ayY - 0.53f, ayZ + stride * 0.15f + 0.05f, 0.11f, 0.07f, 0.20f, 0.07f, 0.06f, 0.06f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0.095f, ayY - 0.53f, ayZ - stride * 0.15f + 0.05f, 0.11f, 0.07f, 0.20f, 0.07f, 0.06f, 0.06f)
-            // Emerald & gold cobrador uniform vest, collar & shoulders
-            cabinMesh(gtCabinMesh.cylinderYMesh, 0f, ayY + 0.18f, ayZ, 0.33f, 0.44f, 0.21f, 0.06f, 0.58f, 0.38f, em = 0.14f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0f, ayY + 0.36f, ayZ, 0.42f, 0.17f, 0.23f, 0.94f, 0.72f, 0.14f, em = 0.16f)
-            cabinMesh(gtCabinMesh.cylinderYMesh, 0f, ayY + 0.42f, ayZ, 0.14f, 0.05f, 0.14f, 0.94f, 0.94f, 0.92f, em = 0.12f)
-            // Swinging arms, forearms, hands & ticket pouch/clipboard
-            cabinMesh(gtCabinMesh.cylinderYMesh, -0.225f, ayY + 0.21f, ayZ - stride * 0.06f, 0.092f, 0.38f, 0.092f, 0.06f, 0.56f, 0.36f, em = 0.12f, rxDeg = -stride * 22f)
-            cabinMesh(gtCabinMesh.sphereMesh, -0.225f, ayY + 0.01f, ayZ - stride * 0.12f, 0.075f, 0.075f, 0.082f, 0.80f, 0.60f, 0.45f, em = 0.10f)
-            cabinMesh(gtCabinMesh.cylinderYMesh, 0.225f, ayY + 0.21f, ayZ + stride * 0.06f, 0.092f, 0.38f, 0.092f, 0.06f, 0.56f, 0.36f, em = 0.12f, rxDeg = stride * 20f - 18f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0.225f, ayY + 0.03f, ayZ + stride * 0.10f + 0.09f, 0.075f, 0.075f, 0.082f, 0.80f, 0.60f, 0.45f, em = 0.10f)
-            cabinMesh(unitBoxMesh, 0.15f, ayY + 0.06f, ayZ + 0.06f, 0.11f, 0.15f, 0.17f, 0.22f, 0.14f, 0.09f)
-            cabinMesh(unitBoxMesh, 0.24f, ayY + 0.05f, ayZ + stride * 0.10f + 0.15f, 0.13f, 0.02f, 0.16f, 0.96f, 0.94f, 0.86f, em = 0.14f, rxDeg = 22f)
-            // Neck, ears, oval head, nose, eyes, brows, hair & peaked cap with gold badge
-            cabinMesh(gtCabinMesh.cylinderYMesh, 0f, ayY + 0.45f, ayZ, 0.10f, 0.10f, 0.10f, 0.74f, 0.54f, 0.40f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0f, ayY + 0.58f, ayZ, 0.24f, 0.28f, 0.24f, 0.80f, 0.60f, 0.45f, em = 0.10f)
-            cabinMesh(gtCabinMesh.sphereMesh, -0.118f, ayY + 0.58f, ayZ, 0.042f, 0.066f, 0.05f, 0.74f, 0.54f, 0.40f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0.118f, ayY + 0.58f, ayZ, 0.042f, 0.066f, 0.05f, 0.74f, 0.54f, 0.40f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0f, ayY + 0.568f, ayZ + 0.128f, 0.040f, 0.056f, 0.044f, 0.76f, 0.56f, 0.42f)
-            cabinMesh(gtCabinMesh.sphereMesh, -0.05f, ayY + 0.60f, ayZ + 0.115f, 0.026f, 0.022f, 0.022f, 0.08f, 0.06f, 0.05f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0.05f, ayY + 0.60f, ayZ + 0.115f, 0.026f, 0.022f, 0.022f, 0.08f, 0.06f, 0.05f)
-            cabinMesh(unitBoxMesh, -0.05f, ayY + 0.628f, ayZ + 0.116f, 0.046f, 0.011f, 0.018f, 0.12f, 0.09f, 0.07f)
-            cabinMesh(unitBoxMesh, 0.05f, ayY + 0.628f, ayZ + 0.116f, 0.046f, 0.011f, 0.018f, 0.12f, 0.09f, 0.07f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0f, ayY + 0.60f, ayZ - 0.078f, 0.22f, 0.17f, 0.13f, 0.12f, 0.09f, 0.07f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0f, ayY + 0.69f, ayZ, 0.265f, 0.135f, 0.275f, 0.07f, 0.21f, 0.39f, em = 0.10f)
-            cabinMesh(unitBoxMesh, 0f, ayY + 0.665f, ayZ + 0.13f, 0.21f, 0.026f, 0.13f, 0.04f, 0.11f, 0.22f, rxDeg = 9f)
-            cabinMesh(gtCabinMesh.sphereMesh, 0f, ayY + 0.70f, ayZ + 0.125f, 0.044f, 0.044f, 0.022f, 0.96f, 0.78f, 0.18f, em = 0.28f)
-            // Gold cobrador chest badge on vest
-            cabinMesh(gtCabinMesh.sphereMesh, -0.085f, ayY + 0.28f, ayZ + 0.105f, 0.044f, 0.052f, 0.018f, 0.96f, 0.78f, 0.18f, em = 0.32f)
+            val dzMove = ayZ - prevAyudanteZ
+            if (abs(dzMove) > 0.001f) {
+                ayudanteFacingDeg = if (dzMove > 0f) 0f else 180f
+            }
+            prevAyudanteZ = ayZ
+            val ayFloorY = (seatY - 0.66f).coerceAtLeast(0.45f)
+            val ayModel = businessManModel ?: driverModel
+            if (ayModel != null) {
+                val ayAnimT = (sim.ayudantePhase / 6.28318f) * 0.98f
+                val ayLook = sin(frameTimeSec * 0.9f) * 26f
+                ayModel.drawInParentTransform(
+                    shader = skinnedShader,
+                    parentMat = busParentMat,
+                    localX = 0f,
+                    localY = ayFloorY,
+                    localZ = ayZ,
+                    localRotYDeg = ayudanteFacingDeg,
+                    scale = 0.98f,
+                    clipName = "Walk",
+                    timeSec = ayAnimT,
+                    vpMatrix = vpMatrix,
+                    lightDir = lightDir,
+                    lightColor = sunColor,
+                    ambientColor = cabinAmb,
+                    fogColor = fogColor,
+                    fogStart = activeFogStart,
+                    fogEnd = activeFogEnd,
+                    camPos = camPos,
+                    lookYawDeg = ayLook,
+                    breathPhase = frameTimeSec * 2.1f,
+                    garmentTint = floatArrayOf(0.18f, 0.92f, 0.56f),
+                    pantsTint = floatArrayOf(0.55f, 0.62f, 0.85f),
+                    blinkAmt = computeBlinkAmt(2.13f, com.example.engine.world.FacialExpression.FRIENDLY),
+                    sitBlend = 1f,
+                    lodLevel = cabinLod
+                )
+                worldShader.use()
+                // Compact leather fare pouch & ticket block carried at waist height
+                val faceSign = if (ayudanteFacingDeg < 90f) 1f else -1f
+                val bob = abs(sin(sim.ayudantePhase)) * 0.03f
+                cabinMesh(unitBoxMesh, 0.16f * faceSign, ayFloorY + 0.92f + bob, ayZ + 0.10f * faceSign, 0.11f, 0.14f, 0.18f, 0.24f, 0.14f, 0.08f)
+                cabinMesh(unitBoxMesh, 0.22f * faceSign, ayFloorY + 1.02f + bob, ayZ + 0.22f * faceSign, 0.13f, 0.02f, 0.16f, 0.96f, 0.94f, 0.86f, em = 0.16f, rxDeg = 22f)
+            } else {
+                val stride = sin(sim.ayudantePhase)
+                val ayY = (seatY - 0.14f) + abs(stride) * 0.042f
+                cabinMesh(gtCabinMesh.cylinderYMesh, 0f, ayY + 0.18f, ayZ, 0.33f, 0.44f, 0.21f, 0.06f, 0.58f, 0.38f, em = 0.14f)
+                cabinMesh(gtCabinMesh.sphereMesh, 0f, ayY + 0.58f, ayZ, 0.24f, 0.28f, 0.24f, 0.80f, 0.60f, 0.45f, em = 0.10f)
+            }
         }
 
-        // Seated Passengers visibly riding along both sides of the bus cabin
+        // Seated Passengers visibly riding along both sides of the bus cabin + active interior walkers/sitters
         if (!showPassengers) {
             GLES20.glUniform1f(worldShader.uWetness, prevWet)
             return
         }
+        val interiorActors = sim.boardingPassengers.filter {
+            it.stage == com.example.engine.world.PassengerStage.WALKING_TO_SEAT ||
+                it.stage == com.example.engine.world.PassengerStage.SITTING_DOWN ||
+                it.stage == com.example.engine.world.PassengerStage.STANDING_UP
+        }
+        val busySeatIndices = HashSet<Int>(interiorActors.size)
+        for (bp in interiorActors) {
+            if (bp.seatIndex >= 0) busySeatIndices.add(bp.seatIndex)
+        }
         val count = sim.seatedPassengersCount.coerceIn(0, 14)
-        if (count <= 0) {
+        if (count <= 0 && interiorActors.isEmpty()) {
             GLES20.glUniform1f(worldShader.uWetness, prevWet)
             return
+        }
+        val maxRiggedSeated = when (sim.settings.graphicsQuality) {
+            com.example.data.model.GraphicsQuality.ULTRA -> 10
+            com.example.data.model.GraphicsQuality.HIGH -> 8
+            com.example.data.model.GraphicsQuality.MEDIUM -> 6
+            com.example.data.model.GraphicsQuality.LOW -> 4
         }
         val shirtColors = arrayOf(
             floatArrayOf(0.88f, 0.26f, 0.24f),
@@ -2796,20 +3371,127 @@ class SimRenderer(
             floatArrayOf(0.62f, 0.44f, 0.32f),
             floatArrayOf(0.90f, 0.74f, 0.62f)
         )
+        val hairPalette = arrayOf(
+            floatArrayOf(0.12f, 0.09f, 0.07f),
+            floatArrayOf(0.32f, 0.19f, 0.11f),
+            floatArrayOf(0.76f, 0.76f, 0.78f), // senior silver hair
+            floatArrayOf(0.56f, 0.38f, 0.20f)
+        )
         val startZ = len * 0.18f
         val rowStep = (len * 0.56f / 7f).coerceIn(0.82f, 1.25f)
         val sideX = (wid * 0.28f).coerceAtMost(0.76f)
+
+        // Active interior passengers walking aisle to seat, sitting down smoothly, or standing up to exit
+        for (bp in interiorActors) {
+            val riggedModel = skinnedModelForVariant(bp.variant) ?: continue
+            val isSenior = bp.demographic == com.example.engine.world.HumanDemographic.SENIOR
+            val isChild = bp.variant == 14
+            val isWalking = bp.stage == com.example.engine.world.PassengerStage.WALKING_TO_SEAT
+            val deckBoost = if (spec.bodyStyle == "DOUBLE_DECK" && bp.seatIndex >= 8) 1.52f else 0f
+            val baseFloorY = (bp.seatY - 0.54f) + deckBoost + if (isChild) 0.18f else 0f
+            val animT = if (isWalking) (bp.walkPhase / 6.28318f) * 0.98f else frameTimeSec + bp.seatIndex * 1.13f
+            val seed = bp.seatIndex * 1.71f + bp.garmentTintIdx * 0.63f + bp.variant * 0.41f
+            val tintCivilian = bp.variant in intArrayOf(0, 1, 2, 5, 7, 12, 13, 14, 15) && bp.garmentTintIdx > 0
+            riggedModel.drawInParentTransform(
+                shader = skinnedShader,
+                parentMat = busParentMat,
+                localX = bp.localX,
+                localY = baseFloorY,
+                localZ = bp.localZ,
+                localRotYDeg = bp.localRotYDeg,
+                scale = bp.scaleFactor,
+                clipName = if (isWalking) "Walk" else "Idle",
+                timeSec = animT,
+                vpMatrix = vpMatrix,
+                lightDir = lightDir,
+                lightColor = sunColor,
+                ambientColor = cabinAmb,
+                fogColor = fogColor,
+                fogStart = activeFogStart,
+                fogEnd = activeFogEnd,
+                camPos = camPos,
+                poseOverride = if (isWalking) null else "Sit",
+                lookYawDeg = bp.lookYawDeg,
+                lookPitchDeg = expressionPitchDeg(bp.expression, seed),
+                spineStoopDeg = if (isSenior) 7f else 0f,
+                breathPhase = frameTimeSec * 1.9f + seed,
+                garmentTint = if (tintCivilian) HUMAN_TOP_TINTS[bp.garmentTintIdx % HUMAN_TOP_TINTS.size] else null,
+                pantsTint = if (tintCivilian) HUMAN_PANTS_TINTS[(bp.garmentTintIdx + 3) % HUMAN_PANTS_TINTS.size] else null,
+                blinkAmt = computeBlinkAmt(seed, bp.expression),
+                sitBlend = if (isWalking) 0f else bp.sitBlend,
+                lodLevel = cabinLod
+            )
+            worldShader.use()
+        }
+
         for (i in 0 until count) {
+            if (i in busySeatIndices) continue
             val row = i / 2
             val isLeft = (i % 2 == 0)
             val lx = if (isLeft) sideX else -sideX
             val lz = startZ - row * rowStep
-            val sh = shirtColors[i % shirtColors.size]
-            val sk = skinColors[i % skinColors.size]
             val deckBoost = if (spec.bodyStyle == "DOUBLE_DECK" && i >= 8) 1.52f else 0f
-            val breathY = sin(frameTimeSec * (1.8f + (i % 4) * 0.22f) + i * 1.15f) * 0.014f
-            val roadSway = sin(frameTimeSec * 2.9f + i * 0.8f) * if (kotlin.math.abs(sim.speedMs) > 1.2f) 0.018f else 0.004f
-            drawSeatedFigure(lx + roadSway, seatY + deckBoost + breathY, lz, sh[0], sh[1], sh[2], sk[0], sk[1], sk[2])
+            val breathY = sin(frameTimeSec * (1.8f + (i % 4) * 0.22f) + i * 1.15f) * 0.012f
+            val roadSway = sin(frameTimeSec * 2.9f + i * 0.8f) * if (abs(sim.speedMs) > 1.2f) 0.016f else 0.003f
+
+            val riggedVariant = when (i % 10) {
+                0 -> 1   // casual_woman (adult)
+                1 -> 14  // child accompanied inside bus!
+                2 -> 12  // grandfather_with_cane (senior)
+                3 -> 0   // casual_man (youth)
+                4 -> 5   // business_woman (adult)
+                5 -> 13  // retired_gardener (senior)
+                6 -> 2   // business_man (adult)
+                7 -> 7   // runner_woman (youth)
+                8 -> 15  // old_man (senior)
+                else -> 4 // doctor (adult)
+            }
+            val riggedModel = if (i < maxRiggedSeated) skinnedModelForVariant(riggedVariant) else null
+            if (riggedModel != null) {
+                val isSenior = riggedVariant == 12 || riggedVariant == 13 || riggedVariant == 15
+                val isChild = riggedVariant == 14
+                val seatScale = if (isChild) 0.94f else if (isSenior) 0.96f else 0.99f
+                val lookYaw = sin(frameTimeSec * (0.42f + (i % 3) * 0.14f) + i * 2.1f) * 24f + (if (isLeft) 8f else -8f)
+                val stoop = if (isSenior) 7f else 0f
+                val seatSeed = i * 1.93f + 0.55f
+                val seatExpr = if (i % 4 == 1) com.example.engine.world.FacialExpression.FRIENDLY else com.example.engine.world.FacialExpression.NEUTRAL
+                riggedModel.drawInParentTransform(
+                    shader = skinnedShader,
+                    parentMat = busParentMat,
+                    localX = lx + roadSway,
+                    localY = (seatY - 0.54f) + deckBoost + if (isChild) 0.18f else 0f,
+                    localZ = lz + 0.05f,
+                    localRotYDeg = 0f,
+                    scale = seatScale,
+                    clipName = "Idle",
+                    timeSec = frameTimeSec + i * 1.37f,
+                    vpMatrix = vpMatrix,
+                    lightDir = lightDir,
+                    lightColor = sunColor,
+                    ambientColor = cabinAmb,
+                    fogColor = fogColor,
+                    fogStart = activeFogStart,
+                    fogEnd = activeFogEnd,
+                    camPos = camPos,
+                    poseOverride = "Sit",
+                    lookYawDeg = lookYaw,
+                    lookPitchDeg = (if (isChild) 5f else -2f) + expressionPitchDeg(seatExpr, seatSeed),
+                    spineStoopDeg = stoop,
+                    breathPhase = frameTimeSec * (1.75f + (i % 4) * 0.18f) + i * 1.1f,
+                    garmentTint = HUMAN_TOP_TINTS[(i * 3 + 1) % HUMAN_TOP_TINTS.size],
+                    pantsTint = HUMAN_PANTS_TINTS[(i + 2) % HUMAN_PANTS_TINTS.size],
+                    blinkAmt = computeBlinkAmt(seatSeed, seatExpr),
+                    sitBlend = 1f,
+                    lodLevel = cabinLod
+                )
+                worldShader.use()
+            } else {
+                val sh = shirtColors[i % shirtColors.size]
+                val sk = skinColors[i % skinColors.size]
+                val hr = hairPalette[i % hairPalette.size]
+                val figScale = if (i % 5 == 1) 0.78f else 1.0f
+                drawSeatedFigure(lx + roadSway, seatY + deckBoost + breathY, lz, sh[0], sh[1], sh[2], sk[0], sk[1], sk[2], hairR = hr[0], hairG = hr[1], hairB = hr[2], figScale = figScale)
+            }
         }
         GLES20.glUniform1f(worldShader.uWetness, prevWet)
     }
@@ -2821,6 +3503,7 @@ class SimRenderer(
      * and subtle continuous warm cove LED strips. Rendered in BOTH cockpit AND exterior/garage views!
      */
     private fun drawGtSalonTrim(
+        spec: BusSpec,
         x: Float,
         z: Float,
         yDeg: Float,
@@ -3022,17 +3705,28 @@ class SimRenderer(
                 salonMesh(cQuad, wallX, 1.42f, 2.15f, 0.20f, 0.18f, 1f, texId = gtCockpitArt.modSpeakerGrilleTex, em = modEm, ryDeg = rIn)
             }
 
-            // Twin rows of real red-pleated vinyl passenger seats with cream/red flame backs (Sheet 1)
-            for (row in 0 until 6) {
-                val sz = 1.62f - row * 0.86f
+            // Twin rows of real red-pleated vinyl passenger seats aligned 100% with drawSeatedBusPassengers()!
+            val gtStartZ = spec.length * 0.18f
+            val gtRowStep = (spec.length * 0.56f / 7f).coerceIn(0.82f, 1.25f)
+            val gtSideX = (spec.width * 0.28f).coerceAtMost(0.76f)
+            val gtSeatY = 1.38f
+            GLES20.glUniform1f(worldShader.uMatRoughness, 0.44f)
+            GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
+            for (row in 0 until 7) {
+                val sz = gtStartZ - row * gtRowStep
                 for (side in floatArrayOf(-1f, 1f)) {
-                    val sx = side * 0.64f
-                    // Seat cushion + structural backrest block + chrome top grab-bar
-                    salonMesh(unitBoxMesh, sx, 1.02f, sz + 0.16f, 0.62f, 0.12f, 0.38f, r = 0.72f, g = 0.06f, b = 0.08f, em = modEm * 0.7f)
-                    salonMesh(unitBoxMesh, sx, 1.38f, sz, 0.62f, 0.60f, 0.08f, r = 0.78f, g = 0.07f, b = 0.09f, em = modEm * 0.7f)
-                    salonMesh(cQuad, sx, 1.38f, sz + 0.043f, 0.60f, 0.56f, 1f, texId = gtCockpitArt.modSeatBackSingleTex, em = modEm)
-                    salonMesh(cQuad, sx, 1.38f, sz - 0.043f, 0.60f, 0.56f, 1f, texId = gtCockpitArt.modSeatBackSingleTex, em = modEm, ryDeg = 180f)
-                    salonMesh(gtCabinMesh.cylinderYMesh, sx, 1.70f, sz, 0.022f, 0.64f, 0.022f, r = chrR, g = chrG, b = chrB, em = 0.26f)
+                    val sx = side * gtSideX
+                    // Sculpted seat cushion aligned right beneath passenger pelvis (top at gtSeatY - 0.03f)
+                    salonMesh(unitBoxMesh, sx, gtSeatY - 0.08f, sz + 0.06f, 0.56f, 0.10f, 0.42f, r = 0.72f, g = 0.06f, b = 0.08f, em = modEm * 0.7f)
+                    // Backrest positioned cleanly behind passenger spine (front face at sz - 0.175f)
+                    salonMesh(unitBoxMesh, sx, gtSeatY + 0.26f, sz - 0.21f, 0.56f, 0.62f, 0.075f, r = 0.78f, g = 0.07f, b = 0.09f, em = modEm * 0.7f)
+                    salonMesh(cQuad, sx, gtSeatY + 0.26f, sz - 0.170f, 0.54f, 0.56f, 1f, texId = gtCockpitArt.modSeatBackSingleTex, em = modEm)
+                    salonMesh(cQuad, sx, gtSeatY + 0.26f, sz - 0.250f, 0.54f, 0.56f, 1f, texId = gtCockpitArt.modSeatBackSingleTex, em = modEm, ryDeg = 180f)
+                    GLES20.glUniform1f(worldShader.uMatRoughness, 0.18f)
+                    GLES20.glUniform1f(worldShader.uMatMetallic, 0.88f)
+                    salonMesh(gtCabinMesh.cylinderYMesh, sx, gtSeatY + 0.58f, sz - 0.21f, 0.022f, 0.58f, 0.022f, r = chrR, g = chrG, b = chrB, em = 0.26f, rxDeg = 90f)
+                    GLES20.glUniform1f(worldShader.uMatRoughness, 0.44f)
+                    GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
                 }
             }
 
@@ -3072,6 +3766,214 @@ class SimRenderer(
             }
         }
 
+        GLES20.glUniform1f(worldShader.uMatRoughness, 0.56f)
+        GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
+        GLES20.glUniform1f(worldShader.uWetness, prevWet)
+    }
+
+    /**
+     * Universal ultra-detailed 3D interior salon for ALL buses (GT, Coach, City, Micro, Double-Deck, School):
+     * contoured driver air-suspension seat, aligned upholstered passenger seats with headrests/armrests/pedestals,
+     * overhead luggage racks with warm reading lamps, front entry safety stanchion poles, swaying ceiling grab straps,
+     * and realistic PBR roughness/metallic differentiation across leather, fabric, rubber, glass & brushed metal.
+     */
+    private fun drawUniversalBusSalon(
+        spec: BusSpec,
+        x: Float,
+        z: Float,
+        yDeg: Float,
+        pitchDeg: Float,
+        rollDeg: Float,
+        isDark: Boolean,
+        lightsBright: Boolean,
+        inCockpitView: Boolean,
+        isGtBus: Boolean
+    ) {
+        val len = spec.length
+        val wid = spec.width
+        val seatY = when {
+            spec.bodyStyle == "MICRO" -> 1.12f
+            spec.bodyStyle == "DOUBLE_DECK" -> 1.32f
+            else -> 1.38f
+        }
+        val floorY = (seatY - 0.56f).coerceAtLeast(0.46f)
+        val useRaymundoMod = isGtBus && gtCockpitArt.hasRaymundoInteriorMod
+        val theme = sim.interiorTheme
+        val fabR = if (useRaymundoMod) 0.72f else ((theme.seatHex shr 16) and 0xFF) / 255f
+        val fabG = if (useRaymundoMod) 0.08f else ((theme.seatHex shr 8) and 0xFF) / 255f
+        val fabB = if (useRaymundoMod) 0.10f else (theme.seatHex and 0xFF) / 255f
+        val headR = if (useRaymundoMod) 0.92f else (fabR * 0.72f + 0.16f).coerceAtMost(1f)
+        val headG = if (useRaymundoMod) 0.86f else (fabG * 0.72f + 0.16f).coerceAtMost(1f)
+        val headB = if (useRaymundoMod) 0.78f else (fabB * 0.72f + 0.16f).coerceAtMost(1f)
+        val chrR = 0.86f; val chrG = 0.89f; val chrB = 0.94f
+        val softEm = if (isDark) 0.22f else 0.12f
+
+        gtCabinMesh.ensureBuilt()
+        val prevWet = currentWorldWetness
+        GLES20.glUniform1f(worldShader.uWetness, 0f)
+
+        val baseMat = FloatArray(16)
+        Matrix.setIdentityM(baseMat, 0)
+        Matrix.translateM(baseMat, 0, x, 0f, z)
+        Matrix.rotateM(baseMat, 0, yDeg, 0f, 1f, 0f)
+        Matrix.rotateM(baseMat, 0, pitchDeg, 1f, 0f, 0f)
+        Matrix.rotateM(baseMat, 0, rollDeg, 0f, 0f, 1f)
+
+        fun part(
+            mesh: MeshData?,
+            lx: Float, ly: Float, lz: Float,
+            sx: Float, sy: Float, sz: Float,
+            r: Float, g: Float, b: Float,
+            rough: Float = 0.65f,
+            metal: Float = 0.0f,
+            em: Float = softEm,
+            alpha: Float = 1f,
+            rxDeg: Float = 0f, ryDeg: Float = 0f, rzDeg: Float = 0f
+        ) {
+            if (mesh == null) return
+            System.arraycopy(baseMat, 0, modelMatrix, 0, 16)
+            Matrix.translateM(modelMatrix, 0, lx, ly, lz)
+            if (ryDeg != 0f) Matrix.rotateM(modelMatrix, 0, ryDeg, 0f, 1f, 0f)
+            if (rxDeg != 0f) Matrix.rotateM(modelMatrix, 0, rxDeg, 1f, 0f, 0f)
+            if (rzDeg != 0f) Matrix.rotateM(modelMatrix, 0, rzDeg, 0f, 0f, 1f)
+            Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+            GLES20.glUniform3f(worldShader.uColorTint, r, g, b)
+            GLES20.glUniform1f(worldShader.uAlpha, alpha)
+            GLES20.glUniform1f(worldShader.uUseTex, 0f)
+            GLES20.glUniform1f(worldShader.uEmissive, em)
+            GLES20.glUniform1f(worldShader.uMatRoughness, rough)
+            GLES20.glUniform1f(worldShader.uMatMetallic, metal)
+            mesh.draw(worldShader)
+        }
+
+        // 1. Contoured 3D Driver Air-Suspension Seat (anchored directly under driver!)
+        val sw = activeBusModel?.steeringWheelPos
+        val dx = sw?.get(0) ?: 0.52f
+        val dz = if (sw != null) sw[2] - 0.56f else len * 0.38f
+        val dy = if (sw != null) sw[1] - 0.18f else seatY
+        // Heavy steel pedestal & pneumatic accordion bellows
+        part(gtCabinMesh.cylinderYMesh, dx, (floorY + dy - 0.08f) * 0.5f, dz - 0.02f, 0.16f, (dy - floorY - 0.06f).coerceAtLeast(0.28f), 0.16f, 0.12f, 0.13f, 0.15f, rough = 0.78f)
+        // Satin leather cushion, side lumbar bolsters, tall backrest & headrest + seatbelt sash
+        part(unitBoxMesh, dx, dy - 0.08f, dz + 0.04f, 0.52f, 0.10f, 0.46f, 0.15f, 0.17f, 0.21f, rough = 0.42f)
+        part(unitBoxMesh, dx + 0.24f, dy - 0.04f, dz + 0.04f, 0.08f, 0.08f, 0.42f, 0.12f, 0.14f, 0.18f, rough = 0.42f)
+        part(unitBoxMesh, dx - 0.24f, dy - 0.04f, dz + 0.04f, 0.08f, 0.08f, 0.42f, 0.12f, 0.14f, 0.18f, rough = 0.42f)
+        part(unitBoxMesh, dx, dy + 0.24f, dz - 0.18f, 0.50f, 0.60f, 0.09f, 0.15f, 0.17f, 0.21f, rough = 0.42f, rxDeg = -7f)
+        part(unitBoxMesh, dx, dy + 0.62f, dz - 0.22f, 0.26f, 0.17f, 0.09f, 0.12f, 0.14f, 0.17f, rough = 0.40f)
+        // Diagonal dark charcoal seatbelt strap
+        part(unitBoxMesh, dx + 0.06f, dy + 0.28f, dz - 0.12f, 0.055f, 0.58f, 0.015f, 0.08f, 0.09f, 0.11f, rough = 0.85f, rzDeg = 28f)
+        // Driver armrest
+        part(unitBoxMesh, dx - 0.27f, dy + 0.14f, dz + 0.04f, 0.07f, 0.045f, 0.32f, 0.16f, 0.18f, 0.22f, rough = 0.48f)
+
+        // 2. Detailed 3D Passenger Coach Seats aligned EXACTLY with drawSeatedBusPassengers()!
+        val startZ = len * 0.18f
+        val rowStep = (len * 0.56f / 7f).coerceIn(0.82f, 1.25f)
+        val sideX = (wid * 0.28f).coerceAtMost(0.76f)
+        val legH = (seatY - 0.12f - floorY).coerceAtLeast(0.32f)
+        val legMidY = floorY + legH * 0.5f
+        val seatCountRows = if (inCockpitView) 7 else 5
+
+        for (row in 0 until seatCountRows) {
+            val lz = startZ - row * rowStep
+            for (side in floatArrayOf(-1f, 1f)) {
+                val lx = side * sideX
+                val aisleSign = if (side > 0f) -1f else 1f
+                if (!useRaymundoMod) {
+                    // Cushion top at seatY - 0.03f so seated adult thighs rest cleanly ON cushion!
+                    part(unitBoxMesh, lx, seatY - 0.08f, lz + 0.06f, 0.56f, 0.10f, 0.42f, fabR, fabG, fabB, rough = 0.86f)
+                    // Subtle front thigh roll bolster
+                    part(gtCabinMesh.cylinderYMesh, lx, seatY - 0.08f, lz + 0.26f, 0.10f, 0.56f, 0.10f, fabR * 0.92f, fabG * 0.92f, fabB * 0.92f, rough = 0.82f, rzDeg = 90f)
+                    // Contoured tall backrest cleanly behind spine (front face at lz - 0.175f)
+                    part(unitBoxMesh, lx, seatY + 0.25f, lz - 0.21f, 0.56f, 0.58f, 0.08f, fabR, fabG, fabB, rough = 0.86f, rxDeg = -5f)
+                    // Contrasting antimacassar headrest cover cushion
+                    part(unitBoxMesh, lx, seatY + 0.52f, lz - 0.23f, 0.44f, 0.18f, 0.092f, headR, headG, headB, rough = 0.88f, rxDeg = -5f)
+                }
+                // Brushed-chrome top grab bar & aisle armrest (adds realistic silhouette on ALL buses!)
+                part(gtCabinMesh.cylinderYMesh, lx, seatY + 0.625f, lz - 0.235f, 0.022f, 0.52f, 0.022f, chrR, chrG, chrB, rough = 0.16f, metal = 0.92f, em = 0.22f, rzDeg = 90f)
+                part(unitBoxMesh, lx + aisleSign * 0.285f, seatY + 0.11f, lz + 0.04f, 0.055f, 0.042f, 0.34f, 0.18f, 0.20f, 0.24f, rough = 0.48f)
+                // Twin sturdy steel pedestal legs anchored cleanly to floor
+                part(gtCabinMesh.cylinderYMesh, lx + aisleSign * 0.18f, legMidY, lz - 0.08f, 0.046f, legH, 0.046f, 0.22f, 0.25f, 0.29f, rough = 0.36f, metal = 0.72f)
+                part(gtCabinMesh.cylinderYMesh, lx - aisleSign * 0.18f, legMidY, lz - 0.08f, 0.046f, legH, 0.046f, 0.22f, 0.25f, 0.29f, rough = 0.36f, metal = 0.72f)
+            }
+        }
+
+        // 3. Only draw extra architectural salon props in interior views to preserve exterior FPS
+        if (inCockpitView) {
+            val railY = seatY + 1.02f
+            val rackY = seatY + 0.92f
+            val salonLen = len * 0.62f
+            val salonMidZ = startZ - salonLen * 0.42f
+
+            // Ribbed dark rubber non-slip center aisle runner for non-Raymundo buses
+            if (!useRaymundoMod) {
+                part(unitBoxMesh, 0f, floorY + 0.008f, salonMidZ, 0.58f, 0.012f, salonLen, 0.14f, 0.16f, 0.19f, rough = 0.84f)
+                for (side in floatArrayOf(-1f, 1f)) {
+                    // Subtle warm safety edge strip flanking aisle
+                    part(unitBoxMesh, side * 0.305f, floorY + 0.014f, salonMidZ, 0.028f, 0.008f, salonLen, 0.95f, 0.76f, 0.18f, rough = 0.55f, em = if (lightsBright) 0.48f else 0.18f)
+                }
+            }
+
+            // Overhead luggage racks & warm recessed reading lamps along both cabin flanks
+            for (side in floatArrayOf(-1f, 1f)) {
+                val rackX = side * (wid * 0.34f).coerceAtMost(0.86f)
+                part(unitBoxMesh, rackX, rackY, salonMidZ, 0.42f, 0.036f, salonLen, 0.26f, 0.29f, 0.33f, rough = 0.52f)
+                part(gtCabinMesh.cylinderZMesh, rackX - side * 0.20f, rackY + 0.045f, salonMidZ, 0.022f, 0.022f, salonLen, chrR, chrG, chrB, rough = 0.16f, metal = 0.92f, em = 0.20f)
+                // Warm overhead passenger reading lamps
+                val lampEm = if (lightsBright) 0.92f else 0.30f
+                for (row in 0 until 4) {
+                    val rz = startZ - 0.55f - row * (salonLen / 4f)
+                    part(unitBoxMesh, rackX - side * 0.05f, rackY - 0.022f, rz, 0.12f, 0.012f, 0.06f, 1.0f, 0.90f, 0.68f, rough = 0.12f, em = lampEm, alpha = 0.92f)
+                }
+            }
+
+            // Twin vertical brushed-chrome safety stanchion poles at front boarding entry & mid-aisle
+            val poleH = (railY + 0.18f - floorY).coerceAtLeast(1.6f)
+            val poleMidY = floorY + poleH * 0.5f
+            val poleCoords = arrayOf(
+                floatArrayOf(-(wid * 0.36f).coerceAtMost(0.84f), len * 0.28f),
+                floatArrayOf(-0.34f, startZ + 0.45f),
+                floatArrayOf(0.34f, startZ - rowStep * 2.4f),
+                floatArrayOf(-0.34f, startZ - rowStep * 4.4f)
+            )
+            for (pc in poleCoords) {
+                part(gtCabinMesh.cylinderYMesh, pc[0], poleMidY, pc[1], 0.032f, poleH, 0.032f, chrR, chrG, chrB, rough = 0.14f, metal = 0.94f, em = 0.22f)
+            }
+
+            // Overhead hanging grab straps ("agarraderas") swaying realistically with steering & braking!
+            val strapSwayRoll = (-sim.steerVisual * 18f + sin(frameTimeSec * 2.6f) * 3.5f).coerceIn(-24f, 24f)
+            val strapSwayPitch = (sim.controls.brake * 16f - sim.controls.throttle * 10f).coerceIn(-16f, 18f)
+            if (!useRaymundoMod) {
+                for (side in floatArrayOf(-1f, 1f)) {
+                    part(gtCabinMesh.cylinderZMesh, side * 0.24f, railY, salonMidZ, 0.024f, 0.024f, salonLen, chrR, chrG, chrB, rough = 0.14f, metal = 0.94f, em = 0.22f)
+                }
+            }
+            for (si in 0 until 5) {
+                val side = if (si % 2 == 0) 1f else -1f
+                val sz = startZ - 0.35f - si * (salonLen / 5f)
+                val sx = side * 0.24f
+                val strapAnchorY = railY - 0.09f
+                val strapColorR = if (useRaymundoMod) 0.88f else 0.96f
+                val strapColorG = if (useRaymundoMod) 0.10f else 0.72f
+                val strapColorB = if (useRaymundoMod) 0.12f else 0.14f
+                part(unitBoxMesh, sx, strapAnchorY, sz, 0.022f, 0.16f, 0.010f, 0.16f, 0.17f, 0.20f, rough = 0.82f, rxDeg = strapSwayPitch, rzDeg = strapSwayRoll)
+                part(gtCabinMesh.ringBezelMesh, sx - sin(strapSwayRoll * VecMath.DEG_TO_RAD) * 0.09f, strapAnchorY - 0.095f, sz, 0.075f, 0.075f, 0.12f, strapColorR, strapColorG, strapColorB, rough = 0.42f, rxDeg = strapSwayPitch, rzDeg = strapSwayRoll)
+            }
+
+            // Warm interior dome diffuser strips for non-GT buses
+            if (!isGtBus) {
+                val domeEm = if (lightsBright) 0.90f else 0.28f
+                for (di in 0 until 3) {
+                    val dz = startZ - 0.4f - di * (salonLen / 3f)
+                    part(unitBoxMesh, 0f, railY + 0.19f, dz, 0.32f, 0.022f, 0.56f, 1.0f, 0.94f, 0.80f, rough = 0.14f, em = domeEm, alpha = 0.94f)
+                }
+            }
+        }
+
+        // Restore default world PBR state cleanly
+        GLES20.glUniform1f(worldShader.uMatRoughness, 0.56f)
+        GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
         GLES20.glUniform1f(worldShader.uWetness, prevWet)
     }
 
@@ -3082,7 +3984,7 @@ class SimRenderer(
         val rollDeg = sim.bodyRollDeg
         val isDark = sim.timeOfDay < 6.4f || sim.timeOfDay > 18.2f
         val lightsBright = sim.lightsOn || isDark
-        val isGt = spec.bodyStyle == "CHICKEN" || spec.id == "chicken_quetzal"
+        val isGt = spec.id == "urbano_gt42" || spec.bodyStyle == "CHICKEN"
         val preset = com.example.data.model.findGtLivery(sim.settings.gtLiveryId)
         val theme = sim.interiorTheme
         val trimR = if (isGt) preset.glowR else ((theme.trimHex shr 16) and 0xFF) / 255f
@@ -3128,7 +4030,9 @@ class SimRenderer(
             texId: Int = 0,
             em: Float = 0.14f,
             alpha: Float = 1f,
-            rxDeg: Float = 0f, ryDeg: Float = 0f, rzDeg: Float = 0f
+            rxDeg: Float = 0f, ryDeg: Float = 0f, rzDeg: Float = 0f,
+            rough: Float = 0.52f,
+            metal: Float = 0.0f
         ) {
             if (mesh == null) return
             System.arraycopy(baseCab, 0, modelMatrix, 0, 16)
@@ -3144,6 +4048,8 @@ class SimRenderer(
             GLES20.glUniform1f(worldShader.uAlpha, alpha)
             GLES20.glUniform1f(worldShader.uUseTex, if (texId != 0) 1f else 0f)
             GLES20.glUniform1f(worldShader.uEmissive, em)
+            GLES20.glUniform1f(worldShader.uMatRoughness, rough)
+            GLES20.glUniform1f(worldShader.uMatMetallic, metal)
             if (texId != 0) {
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
@@ -3355,13 +4261,15 @@ class SimRenderer(
         )
         for ((_, d) in dialDefs.withIndex()) {
             val dx = d.first; val dr = d.second; val valNorm = d.third
-            // Smooth 28-segment chrome circular gauge bezel
-            drawCabMesh(gtCabinMesh.ringBezelMesh, dx, clusterY + 0.001f, clusterZ - 0.008f, dr * 2.04f, dr * 2.04f, 0.12f, r = chrR, g = chrG, b = chrB, em = 0.30f, rxDeg = -10f)
+            // Smooth 28-segment brushed-chrome circular gauge bezel (PBR metallic!)
+            drawCabMesh(gtCabinMesh.ringBezelMesh, dx, clusterY + 0.001f, clusterZ - 0.008f, dr * 2.04f, dr * 2.04f, 0.12f, r = chrR, g = chrG, b = chrB, em = 0.30f, rxDeg = -10f, rough = 0.14f, metal = 0.94f)
             // Live rotating red needle + chrome center pin
             val needleAngle = 128f - valNorm * 256f
             drawCabMesh(unitBoxMesh, dx, clusterY + 0.001f, clusterZ - 0.011f, dr * 0.11f, dr * 1.15f, 0.005f, r = 0.98f, g = 0.22f, b = 0.14f, em = 0.95f, rxDeg = -10f, rzDeg = needleAngle)
-            drawCabMesh(gtCabinMesh.cylinderZMesh, dx, clusterY + 0.001f, clusterZ - 0.014f, dr * 0.24f, dr * 0.24f, 0.008f, r = chrR, g = chrG, b = chrB, em = 0.38f, rxDeg = -10f)
+            drawCabMesh(gtCabinMesh.cylinderZMesh, dx, clusterY + 0.001f, clusterZ - 0.014f, dr * 0.24f, dr * 0.24f, 0.008f, r = chrR, g = chrG, b = chrB, em = 0.38f, rxDeg = -10f, rough = 0.14f, metal = 0.94f)
         }
+        // Subtle anti-reflective curved glass sheen across instrument cluster
+        drawCabMesh(unitBoxMesh, swX, clusterY + 0.001f, clusterZ - 0.015f, clusterW + 0.01f, clusterH, 0.004f, r = 0.80f, g = 0.92f, b = 1.0f, em = 0.08f, alpha = 0.09f, rxDeg = -10f, rough = 0.06f, metal = 0.22f)
         // Subtle status tell-tale indicators
         if ((sim.leftSignal || sim.hazardsOn) && sim.signalBlinkOn) {
             drawCabMesh(gtCabinMesh.cylinderZMesh, swX + 0.20f, clusterY + 0.056f, clusterZ - 0.010f, 0.018f, 0.018f, 0.008f, r = 0.18f, g = 0.98f, b = 0.45f, em = 1.0f)
@@ -3500,10 +4408,46 @@ class SimRenderer(
         // 3. SMOOTH 36-SEGMENT TORUS MAHOGANY & CHROME STEERING WHEEL
         //    (Original GLB Steering_Wheel node is cleanly hidden in COCKPIT mode!)
         // ------------------------------------------------------------------
-        // Tapered steering column shroud + chrome turn/wiper stalks
-        drawCabMesh(gtCabinMesh.cylinderZMesh, swX, swY - 0.055f, swZ + 0.085f, 0.088f, 0.088f, 0.22f, r = 0.11f, g = 0.13f, b = 0.16f, em = 0.12f, rxDeg = wheelTilt)
-        drawCabMesh(gtCabinMesh.cylinderYMesh, swX + 0.11f, swY - 0.01f, swZ + 0.05f, 0.016f, 0.13f, 0.016f, r = chrR, g = chrG, b = chrB, em = 0.26f, rzDeg = 76f)
-        drawCabMesh(gtCabinMesh.cylinderYMesh, swX - 0.11f, swY - 0.01f, swZ + 0.05f, 0.016f, 0.13f, 0.016f, r = chrR, g = chrG, b = chrB, em = 0.26f, rzDeg = -76f)
+        // Tapered steering column shroud + LIVE articulated chrome turn-signal & wiper stalks
+        val sigStalkTilt = when {
+            sim.leftSignal -> 16f
+            sim.rightSignal -> -16f
+            else -> 0f
+        }
+        val wiperStalkTilt = if (sim.wipersOn) 14f else 0f
+        drawCabMesh(gtCabinMesh.cylinderZMesh, swX, swY - 0.055f, swZ + 0.085f, 0.088f, 0.088f, 0.22f, r = 0.11f, g = 0.13f, b = 0.16f, em = 0.12f, rxDeg = wheelTilt, rough = 0.62f)
+        drawCabMesh(gtCabinMesh.cylinderYMesh, swX + 0.11f, swY - 0.01f, swZ + 0.05f, 0.016f, 0.13f, 0.016f, r = chrR, g = chrG, b = chrB, em = 0.26f, rzDeg = 76f + sigStalkTilt, rough = 0.16f, metal = 0.92f)
+        drawCabMesh(gtCabinMesh.cylinderYMesh, swX - 0.11f, swY - 0.01f, swZ + 0.05f, 0.016f, 0.13f, 0.016f, r = chrR, g = chrG, b = chrB, em = 0.26f, rzDeg = -76f - wiperStalkTilt, rough = 0.16f, metal = 0.92f)
+
+        // Subtle tinted windshield top anti-glare strip + animated twin 3D windshield wipers!
+        val wsBaseZ = dashFrontZ + 0.42f
+        val wsBaseY = dashTopY + 0.04f
+        val wiperActiveNow = sim.wipersOn || sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM
+        val wiperSweepDeg = if (wiperActiveNow) {
+            val cycle = (frameTimeSec * 2.2f) % 2.0f
+            val s = if (cycle < 1.0f) sin(cycle * 3.1415927f) else 0f
+            s * 54f - 18f
+        } else -18f
+        for (wPivotX in floatArrayOf(-0.34f, 0.42f)) {
+            val wRad = wiperSweepDeg * VecMath.DEG_TO_RAD
+            val bladeLen = 0.56f
+            val bx = wPivotX + sin(wRad) * (bladeLen * 0.46f)
+            val by = wsBaseY + cos(wRad) * (bladeLen * 0.46f)
+            drawCabMesh(gtCabinMesh.cylinderZMesh, wPivotX, wsBaseY, wsBaseZ, 0.036f, 0.036f, 0.035f, r = 0.10f, g = 0.11f, b = 0.13f, em = 0.10f, rough = 0.72f)
+            drawCabMesh(unitBoxMesh, bx, by, wsBaseZ, 0.018f, bladeLen, 0.014f, r = 0.09f, g = 0.10f, b = 0.12f, em = 0.10f, rxDeg = -18f, rzDeg = -wiperSweepDeg, rough = 0.74f)
+            drawCabMesh(unitBoxMesh, bx, by, wsBaseZ - 0.008f, 0.012f, bladeLen * 0.94f, 0.008f, r = 0.16f, g = 0.18f, b = 0.22f, em = 0.10f, rxDeg = -18f, rzDeg = -wiperSweepDeg, rough = 0.85f)
+        }
+        // Subtle smoked-glass upper windshield sun-tint visor band
+        drawCabMesh(unitBoxMesh, 0f, headerY - 0.045f, wsBaseZ - 0.08f, 1.92f, 0.11f, 0.010f, r = 0.08f, g = 0.18f, b = 0.26f, em = 0.06f, alpha = 0.26f, rxDeg = -16f, rough = 0.08f, metal = 0.24f)
+
+        // Brushed-chrome A-pillar vertical driver/entry grab handles + exterior mirror bracket housings
+        for (pSide in floatArrayOf(-1f, 1f)) {
+            drawCabMesh(gtCabinMesh.cylinderYMesh, pSide * 0.97f, dashTopY + 0.38f, dashFrontZ + 0.18f, 0.026f, 0.56f, 0.026f, r = chrR, g = chrG, b = chrB, em = 0.24f, rxDeg = -14f, rough = 0.14f, metal = 0.94f)
+            // Exterior coach mirror arm & glossy housing visible through windshield flanks
+            drawCabMesh(gtCabinMesh.cylinderYMesh, pSide * 1.18f, dashTopY + 0.36f, dashFrontZ + 0.36f, 0.024f, 0.36f, 0.024f, r = 0.10f, g = 0.12f, b = 0.15f, em = 0.10f, rzDeg = pSide * 68f, rough = 0.36f, metal = 0.65f)
+            drawCabMesh(unitBoxMesh, pSide * 1.32f, dashTopY + 0.28f, dashFrontZ + 0.36f, 0.08f, 0.34f, 0.14f, r = 0.10f, g = 0.12f, b = 0.16f, em = 0.10f, rough = 0.28f, metal = 0.45f)
+            drawCabMesh(unitBoxMesh, pSide * 1.32f, dashTopY + 0.28f, dashFrontZ + 0.285f, 0.066f, 0.30f, 0.010f, r = 0.48f, g = 0.64f, b = 0.76f, em = 0.22f, rough = 0.06f, metal = 0.92f)
+        }
 
         // Smooth curved steering wheel torus rim (pebbled black leather for Raymundo Sheet 2, woodgrain otherwise)
         drawWheelMesh(
@@ -3546,14 +4490,18 @@ class SimRenderer(
         drawCabMesh(unitBoxMesh, swX - 0.080f, swY - 0.072f, swZ + 0.045f, 0.028f, 0.018f, 0.006f, r = 0.12f, g = 0.13f, b = 0.15f, em = 0.14f, rzDeg = keySway)
         drawCabMesh(gtCabinMesh.sphereMesh, swX - 0.092f, swY - 0.105f, swZ + 0.045f, 0.022f, 0.036f, 0.010f, r = 0.48f, g = 0.20f, b = 0.10f, em = 0.16f, rzDeg = keySway)
 
-        // Animated stainless footwell pedals (clutch, brake, accelerator) with real ribbed pedal pads
+        // Animated stainless footwell pedals (clutch, brake, accelerator) with linkage arms & ribbed pads
         val brkDepress = sim.controls.brake.coerceIn(0f, 1f) * 0.055f
         val thrDepress = sim.controls.throttle.coerceIn(0f, 1f) * 0.055f
         val brkRx = -32f + brkDepress * 240f
         val thrRx = -30f + thrDepress * 240f
-        drawCabMesh(unitBoxMesh, swX + 0.15f, 0.96f, 3.44f, 0.058f, 0.092f, 0.014f, r = 0.62f, g = 0.66f, b = 0.72f, em = 0.14f, rxDeg = -32f)
-        drawCabMesh(unitBoxMesh, swX + 0.02f, 0.96f - brkDepress * 0.35f, 3.44f + brkDepress, 0.072f, 0.096f, 0.016f, r = 0.68f, g = 0.72f, b = 0.78f, em = 0.16f, rxDeg = brkRx)
-        drawCabMesh(unitBoxMesh, swX - 0.11f, 0.96f - thrDepress * 0.35f, 3.44f + thrDepress, 0.046f, 0.125f, 0.014f, r = 0.68f, g = 0.72f, b = 0.78f, em = 0.16f, rxDeg = thrRx)
+        // Steel pedal hanger arms connecting down into firewall
+        drawCabMesh(gtCabinMesh.cylinderYMesh, swX + 0.15f, 1.07f, 3.49f, 0.016f, 0.24f, 0.016f, r = 0.26f, g = 0.29f, b = 0.34f, em = 0.10f, rxDeg = -18f, rough = 0.32f, metal = 0.85f)
+        drawCabMesh(gtCabinMesh.cylinderYMesh, swX + 0.02f, 1.07f, 3.49f + brkDepress * 0.4f, 0.016f, 0.24f, 0.016f, r = 0.26f, g = 0.29f, b = 0.34f, em = 0.10f, rxDeg = -18f + brkDepress * 120f, rough = 0.32f, metal = 0.85f)
+        drawCabMesh(gtCabinMesh.cylinderYMesh, swX - 0.11f, 1.07f, 3.49f + thrDepress * 0.4f, 0.014f, 0.24f, 0.014f, r = 0.26f, g = 0.29f, b = 0.34f, em = 0.10f, rxDeg = -18f + thrDepress * 120f, rough = 0.32f, metal = 0.85f)
+        drawCabMesh(unitBoxMesh, swX + 0.15f, 0.96f, 3.44f, 0.058f, 0.092f, 0.014f, r = 0.62f, g = 0.66f, b = 0.72f, em = 0.14f, rxDeg = -32f, rough = 0.76f)
+        drawCabMesh(unitBoxMesh, swX + 0.02f, 0.96f - brkDepress * 0.35f, 3.44f + brkDepress, 0.072f, 0.096f, 0.016f, r = 0.68f, g = 0.72f, b = 0.78f, em = 0.16f, rxDeg = brkRx, rough = 0.76f)
+        drawCabMesh(unitBoxMesh, swX - 0.11f, 0.96f - thrDepress * 0.35f, 3.44f + thrDepress, 0.046f, 0.125f, 0.014f, r = 0.68f, g = 0.72f, b = 0.78f, em = 0.16f, rxDeg = thrRx, rough = 0.76f)
         if (useRaymundoMod) {
             cabDecal(gtCockpitArt.modPedalPadTex, swX + 0.15f, 0.96f, 3.428f, 0.068f, 0.098f, em = softEm + 0.12f, rxDeg = -32f)
             cabDecal(gtCockpitArt.modPedalPadTex, swX + 0.02f, 0.96f - brkDepress * 0.35f, 3.426f + brkDepress, 0.080f, 0.104f, em = softEm + 0.12f, rxDeg = brkRx)
@@ -3877,11 +4825,12 @@ class SimRenderer(
         //    Both sculpted hands grip the rotating mahogany steering wheel;
         //    the right hand smoothly reaches over to shift the red knob on gear changes!
         // ------------------------------------------------------------------
-        val skinR = 0.80f; val skinG = 0.59f; val skinB = 0.44f
-        val skinEm = if (isDark) 0.26f else 0.17f
+        val skinR = 0.82f; val skinG = 0.61f; val skinB = 0.46f
+        val skinEm = if (isDark) 0.28f else 0.16f + (lightDir[1].coerceIn(0f, 1f) * 0.06f)
         val sleeveR = 0.08f; val sleeveG = 0.34f; val sleeveB = 0.44f
-        val sleeveEm = if (isDark) 0.20f else 0.13f
-        val vibY = sin(frameTimeSec * 2.2f) * 0.0025f + sim.cobbleVib * 0.006f
+        val sleeveEm = if (isDark) 0.20f else 0.12f
+        val breathRise = sin(frameTimeSec * 1.85f) * 0.0042f
+        val vibY = sin(frameTimeSec * 2.2f) * 0.0022f + breathRise + sim.cobbleVib * 0.006f
 
         fun drawHandOnPoint(
             isLeft: Boolean,
@@ -3974,60 +4923,163 @@ class SimRenderer(
             drawCabMesh(gtCabinMesh.sphereMesh, thTipX, thTipY, thTipZ, 0.017f, 0.017f, 0.017f, r = skinR * 0.93f, g = skinG * 0.93f, b = skinB * 0.93f, em = skinEm)
         }
 
-        // Left grip (10 o'clock from driver's view = +X side of wheel)
-        val gLAng = 16f * VecMath.DEG_TO_RAD
-        val gL = wheelLocalToCab(cos(gLAng) * 0.245f, sin(gLAng) * 0.245f, 0f)
-        val tL = wheelLocalToCab(-sin(gLAng), cos(gLAng), 0f)
-        val rL = wheelLocalToCab(cos(gLAng), sin(gLAng), 0f)
-        drawHandOnPoint(
-            isLeft = true,
-            shX = swX + 0.28f, shY = swY - 0.14f + vibY, shZ = swZ - 0.66f,
-            gx = gL[0], gy = gL[1] + vibY, gz = gL[2],
-            tanX = tL[0] - swX, tanY = tL[1] - swY, tanZ = tL[2] - swZ,
-            radX = rL[0] - swX, radY = rL[1] - swY, radZ = rL[2] - swZ
-        )
+        // Draw first-person sculpted driver arms ONLY in COCKPIT mode (PASSENGER & aisle views show the real rigged GLB driver!)
+        if (sim.cameraMode == CameraMode.COCKPIT && !sim.inBusAisle) {
+            // Left grip (10 o'clock from driver's view = +X side of wheel)
+            val gLAng = 16f * VecMath.DEG_TO_RAD
+            val gL = wheelLocalToCab(cos(gLAng) * 0.245f, sin(gLAng) * 0.245f, 0f)
+            val tL = wheelLocalToCab(-sin(gLAng), cos(gLAng), 0f)
+            val rL = wheelLocalToCab(cos(gLAng), sin(gLAng), 0f)
+            drawHandOnPoint(
+                isLeft = true,
+                shX = swX + 0.28f, shY = swY - 0.14f + vibY, shZ = swZ - 0.66f,
+                gx = gL[0], gy = gL[1] + vibY, gz = gL[2],
+                tanX = tL[0] - swX, tanY = tL[1] - swY, tanZ = tL[2] - swZ,
+                radX = rL[0] - swX, radY = rL[1] - swY, radZ = rL[2] - swZ
+            )
 
-        // Right grip (2 o'clock on wheel, smoothly reaching over to shift the red knob on gear changes!)
-        val gRAng = 164f * VecMath.DEG_TO_RAD
-        val gRWheel = wheelLocalToCab(cos(gRAng) * 0.245f, sin(gRAng) * 0.245f, 0f)
-        val tR = wheelLocalToCab(sin(gRAng), -cos(gRAng), 0f)
-        val rR = wheelLocalToCab(cos(gRAng), sin(gRAng), 0f)
-        val shiftBlend = if (shiftHandTimer > 0f) {
-            val u = 1f - shiftHandTimer / 0.92f // 0..1
-            when {
-                u < 0.22f -> (u / 0.22f).let { it * it * (3f - 2f * it) }
-                u < 0.68f -> 1f
-                else -> ((1f - u) / 0.32f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-            }
-        } else 0f
-        val rTargetX = VecMath.lerp(gRWheel[0], knobX - 0.005f, shiftBlend)
-        val rTargetY = VecMath.lerp(gRWheel[1] + vibY, knobY + 0.020f, shiftBlend)
-        val rTargetZ = VecMath.lerp(gRWheel[2], knobZ - 0.012f, shiftBlend)
-        drawHandOnPoint(
-            isLeft = false,
-            shX = swX - 0.28f, shY = swY - 0.14f + vibY, shZ = swZ - 0.66f,
-            gx = rTargetX, gy = rTargetY, gz = rTargetZ,
-            tanX = VecMath.lerp(tR[0] - swX, 0f, shiftBlend),
-            tanY = VecMath.lerp(tR[1] - swY, 0.25f, shiftBlend),
-            tanZ = VecMath.lerp(tR[2] - swZ, 0.96f, shiftBlend),
-            radX = VecMath.lerp(rR[0] - swX, -0.35f, shiftBlend),
-            radY = VecMath.lerp(rR[1] - swY, 0.85f, shiftBlend),
-            radZ = VecMath.lerp(rR[2] - swZ, 0.35f, shiftBlend),
-            onShifter = shiftBlend > 0.55f
-        )
+            // Right grip (2 o'clock on wheel, smoothly reaching over to shift the red knob on gear changes!)
+            val gRAng = 164f * VecMath.DEG_TO_RAD
+            val gRWheel = wheelLocalToCab(cos(gRAng) * 0.245f, sin(gRAng) * 0.245f, 0f)
+            val tR = wheelLocalToCab(sin(gRAng), -cos(gRAng), 0f)
+            val rR = wheelLocalToCab(cos(gRAng), sin(gRAng), 0f)
+            val shiftBlend = if (shiftHandTimer > 0f) {
+                val u = 1f - shiftHandTimer / 0.92f // 0..1
+                when {
+                    u < 0.22f -> (u / 0.22f).let { it * it * (3f - 2f * it) }
+                    u < 0.68f -> 1f
+                    else -> ((1f - u) / 0.32f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+                }
+            } else 0f
+            val rTargetX = VecMath.lerp(gRWheel[0], knobX - 0.005f, shiftBlend)
+            val rTargetY = VecMath.lerp(gRWheel[1] + vibY, knobY + 0.020f, shiftBlend)
+            val rTargetZ = VecMath.lerp(gRWheel[2], knobZ - 0.012f, shiftBlend)
+            drawHandOnPoint(
+                isLeft = false,
+                shX = swX - 0.28f, shY = swY - 0.14f + vibY, shZ = swZ - 0.66f,
+                gx = rTargetX, gy = rTargetY, gz = rTargetZ,
+                tanX = VecMath.lerp(tR[0] - swX, 0f, shiftBlend),
+                tanY = VecMath.lerp(tR[1] - swY, 0.25f, shiftBlend),
+                tanZ = VecMath.lerp(tR[2] - swZ, 0.96f, shiftBlend),
+                radX = VecMath.lerp(rR[0] - swX, -0.35f, shiftBlend),
+                radY = VecMath.lerp(rR[1] - swY, 0.85f, shiftBlend),
+                radZ = VecMath.lerp(rR[2] - swZ, 0.35f, shiftBlend),
+                onShifter = shiftBlend > 0.55f
+            )
+        }
 
+        // Reset PBR material state cleanly for world draws following cockpit
+        GLES20.glUniform1f(worldShader.uMatRoughness, 0.56f)
+        GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
         GLES20.glUniform1f(worldShader.uWetness, prevWet)
+    }
+
+    private fun drawMotorcycle3D(
+        v: com.example.engine.world.TrafficVehicle,
+        isDark: Boolean,
+        lowVis: Boolean,
+        distToCam: Float
+    ) {
+        val yDeg = v.headingRad * VecMath.RAD_TO_DEG
+        gtCabinMesh.ensureBuilt()
+        drawShadowBlob(v.x, v.z, 1.05f, 2.35f, yDeg, alpha = 0.62f, yOffset = 0.050f)
+
+        val bikeMat = FloatArray(16)
+        Matrix.setIdentityM(bikeMat, 0)
+        Matrix.translateM(bikeMat, 0, v.x, v.suspHeaveY, v.z)
+        Matrix.rotateM(bikeMat, 0, yDeg, 0f, 1f, 0f)
+        Matrix.rotateM(bikeMat, 0, v.pitchDeg, 1f, 0f, 0f)
+        Matrix.rotateM(bikeMat, 0, v.rollDeg, 0f, 0f, 1f)
+
+        fun motoPart(
+            mesh: MeshData?,
+            lx: Float, ly: Float, lz: Float,
+            sx: Float, sy: Float, sz: Float,
+            r: Float, g: Float, b: Float,
+            rough: Float = 0.45f, metal: Float = 0.0f, em: Float = 0.04f,
+            rxDeg: Float = 0f, ryDeg: Float = 0f, rzDeg: Float = 0f
+        ) {
+            if (mesh == null) return
+            System.arraycopy(bikeMat, 0, modelMatrix, 0, 16)
+            Matrix.translateM(modelMatrix, 0, lx, ly, lz)
+            if (ryDeg != 0f) Matrix.rotateM(modelMatrix, 0, ryDeg, 0f, 1f, 0f)
+            if (rxDeg != 0f) Matrix.rotateM(modelMatrix, 0, rxDeg, 1f, 0f, 0f)
+            if (rzDeg != 0f) Matrix.rotateM(modelMatrix, 0, rzDeg, 0f, 0f, 1f)
+            Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uModel, 1, false, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(worldShader.uMvp, 1, false, mvpMatrix, 0)
+            GLES20.glUniform3f(worldShader.uColorTint, r, g, b)
+            GLES20.glUniform1f(worldShader.uAlpha, 1f)
+            GLES20.glUniform1f(worldShader.uUseTex, 0f)
+            GLES20.glUniform1f(worldShader.uEmissive, em)
+            GLES20.glUniform1f(worldShader.uMatRoughness, rough)
+            GLES20.glUniform1f(worldShader.uMatMetallic, metal)
+            mesh.draw(worldShader)
+        }
+
+        // Front & rear rubber tires + metallic alloy rims
+        for (wz in floatArrayOf(0.70f, -0.68f)) {
+            val steer = if (wz > 0f) v.wheelSteerDeg * 0.65f else 0f
+            motoPart(gtCabinMesh.cylinderYMesh, 0f, 0.34f, wz, 0.66f, 0.14f, 0.66f, 0.08f, 0.09f, 0.10f, rough = 0.88f, ryDeg = steer, rzDeg = 90f, rxDeg = v.wheelSpinDeg)
+            motoPart(gtCabinMesh.cylinderYMesh, 0f, 0.34f, wz, 0.38f, 0.16f, 0.38f, 0.78f, 0.82f, 0.88f, rough = 0.16f, metal = 0.92f, ryDeg = steer, rzDeg = 90f)
+        }
+        // Frame, sculpted fuel tank, seat, front forks, handlebars & chrome exhaust
+        motoPart(unitBoxMesh, 0f, 0.62f, 0.04f, 0.24f, 0.30f, 1.04f, 0.14f, 0.15f, 0.18f, rough = 0.42f, metal = 0.65f)
+        motoPart(gtCabinMesh.sphereMesh, 0f, 0.88f, 0.24f, 0.32f, 0.26f, 0.56f, v.r, v.g, v.b, rough = 0.18f, metal = 0.22f)
+        motoPart(unitBoxMesh, 0f, 0.78f, -0.26f, 0.26f, 0.14f, 0.56f, 0.10f, 0.10f, 0.12f, rough = 0.82f)
+        motoPart(gtCabinMesh.cylinderYMesh, 0.11f, 0.66f, 0.58f, 0.055f, 0.68f, 0.055f, 0.84f, 0.88f, 0.94f, rough = 0.14f, metal = 0.95f, rxDeg = -22f)
+        motoPart(gtCabinMesh.cylinderYMesh, -0.11f, 0.66f, 0.58f, 0.055f, 0.68f, 0.055f, 0.84f, 0.88f, 0.94f, rough = 0.14f, metal = 0.95f, rxDeg = -22f)
+        motoPart(unitBoxMesh, 0f, 1.02f, 0.48f, 0.68f, 0.05f, 0.05f, 0.14f, 0.16f, 0.20f, rough = 0.26f, metal = 0.85f)
+        motoPart(gtCabinMesh.cylinderZMesh, -0.18f, 0.44f, -0.36f, 0.09f, 0.09f, 0.78f, 0.82f, 0.85f, 0.90f, rough = 0.14f, metal = 0.94f)
+        // Functional headlight & taillight/brake light + turn signal dots
+        motoPart(gtCabinMesh.sphereMesh, 0f, 0.92f, 0.66f, 0.18f, 0.18f, 0.10f, 1.0f, 0.96f, 0.84f, rough = 0.08f, em = if (lowVis) 1.0f else 0.45f)
+        motoPart(unitBoxMesh, 0f, 0.82f, -0.62f, 0.18f, 0.08f, 0.06f, 1.0f, 0.12f, 0.10f, rough = 0.12f, em = if (v.brakeLightOn) 1.0f else if (lowVis) 0.55f else 0.16f)
+        if (sim.signalBlinkOn && (v.turnSignalLeft || v.turnSignalRight)) {
+            val sx = if (v.turnSignalLeft) 0.18f else -0.18f
+            motoPart(unitBoxMesh, sx, 0.82f, -0.60f, 0.07f, 0.06f, 0.06f, 1.0f, 0.68f, 0.08f, rough = 0.15f, em = 1.0f)
+        }
+
+        // Seated 3D Motorcycle Rider (leaning jacket torso, arms to bars, legs on pegs & glossy helmet w/ visor)
+        val jr = (v.r * 0.42f + 0.12f); val jg = (v.g * 0.38f + 0.16f); val jb = (v.b * 0.42f + 0.22f)
+        motoPart(unitBoxMesh, 0f, 1.14f, -0.06f, 0.34f, 0.48f, 0.24f, jr, jg, jb, rough = 0.64f, rxDeg = 22f)
+        for (side in floatArrayOf(-1f, 1f)) {
+            // Bent legs hugging fuel tank down to footpegs
+            motoPart(unitBoxMesh, side * 0.20f, 0.78f, 0.02f, 0.12f, 0.34f, 0.14f, 0.14f, 0.18f, 0.28f, rough = 0.84f, rxDeg = -34f)
+            motoPart(unitBoxMesh, side * 0.21f, 0.52f, -0.06f, 0.10f, 0.30f, 0.12f, 0.12f, 0.13f, 0.16f, rough = 0.82f, rxDeg = 18f)
+            // Arms reaching forward to handlebars
+            motoPart(unitBoxMesh, side * 0.22f, 1.12f, 0.24f, 0.09f, 0.09f, 0.42f, jr, jg, jb, rough = 0.64f, rxDeg = 24f)
+        }
+        // Glossy safety helmet + dark reflective visor
+        motoPart(gtCabinMesh.sphereMesh, 0f, 1.50f, 0.04f, 0.28f, 0.30f, 0.32f, 0.90f, 0.92f, 0.95f, rough = 0.16f, metal = 0.28f)
+        motoPart(unitBoxMesh, 0f, 1.50f, 0.19f, 0.22f, 0.10f, 0.06f, 0.08f, 0.12f, 0.18f, rough = 0.06f, metal = 0.90f)
+
+        // Headlight ground cone at night/rain/fog
+        if (lowVis && distToCam < 110f) {
+            val sinV = sin(v.headingRad)
+            val cosV = cos(v.headingRad)
+            drawBoxTransformed(v.x + sinV * 4.2f, 0.10f, v.z + cosV * 4.2f, 1.1f, 0.03f, 6.2f, yDeg, 0f, 0f, 1.0f, 0.95f, 0.78f, emissive = 0.90f, alpha = if (isDark) 0.16f else 0.09f)
+        }
+        GLES20.glUniform1f(worldShader.uMatRoughness, 0.56f)
+        GLES20.glUniform1f(worldShader.uMatMetallic, 0.0f)
     }
 
     private fun drawTrafficVehicles(isDark: Boolean) {
         val sirenFlash = ((System.nanoTime() / 160_000_000L) % 2L) == 0L
         val nightFactor = if (isDark || sim.weather == WeatherType.STORM) 1.0f else 0.12f
-        val wheelSpinDeg = frameTimeSec * 360f
+        val lowVis = isDark || sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM || sim.weather == WeatherType.FOG
         val trafficDist = minOf(sim.settings.graphicsQuality.drawDistance, 240f)
         for ((idx, v) in sim.traffic.withIndex()) {
             if (!isVisible(v.x, v.z, trafficDist, 14f)) continue
+            val distToCam = VecMath.dist2D(v.x, v.z, camPos[0], camPos[2])
+            if (v.kind == TrafficKind.MOTORCYCLE) {
+                drawMotorcycle3D(v, isDark, lowVis, distToCam)
+                continue
+            }
+
             val yDeg = v.headingRad * VecMath.RAD_TO_DEG
-            val spin = (wheelSpinDeg * (v.speed / 9f)) % 360f
+            val spin = v.wheelSpinDeg
+            val steerDeg = v.wheelSteerDeg
 
             val model = when (v.kind) {
                 TrafficKind.SEDAN -> when (idx % 7) {
@@ -4040,28 +5092,47 @@ class SimRenderer(
                     else -> sedanModel
                 }
                 TrafficKind.PICKUP -> pickupModel
-                TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> boxTruckModel
-                TrafficKind.POLICE -> policeCarModel
-                TrafficKind.AMBULANCE, TrafficKind.MICROBUS -> deliveryVanModel
+                TrafficKind.COMMERCIAL_VAN -> deliveryVanModel
+                TrafficKind.TRUCK -> if (idx % 2 == 0) boxTruckModel else (cargoTruck6x6Model ?: boxTruckModel)
+                TrafficKind.FIRE_TRUCK -> boxTruckModel
+                TrafficKind.POLICE -> policeCarProModel ?: policeCarModel
+                TrafficKind.AMBULANCE -> ambulanceProModel ?: deliveryVanModel
+                TrafficKind.MICROBUS -> trafficMinibusModel ?: deliveryVanModel
+                TrafficKind.URBAN_BUS -> trafficCityBusModel ?: deliveryVanModel
+                TrafficKind.COACH_BUS -> trafficCoachModel ?: trafficCityBusModel ?: deliveryVanModel
+                TrafficKind.MOTORCYCLE -> null
             }
 
             if (model != null) {
-                val len = if (v.kind == TrafficKind.TRUCK || v.kind == TrafficKind.FIRE_TRUCK) 7.0f else if (v.kind == TrafficKind.MICROBUS || v.kind == TrafficKind.AMBULANCE) 5.5f else 4.9f
-                val wid = if (v.kind == TrafficKind.TRUCK || v.kind == TrafficKind.FIRE_TRUCK) 2.4f else 1.95f
-                // Dual-layer grounded contact shadow (soft wide outer + tight dark chassis core)
-                drawShadowBlob(v.x, v.z, wid * 1.54f, len * 1.22f, yDeg, alpha = 0.38f, yOffset = 0.048f)
+                val len = when (v.kind) {
+                    TrafficKind.URBAN_BUS -> 9.8f
+                    TrafficKind.COACH_BUS -> 11.4f
+                    TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 7.0f
+                    TrafficKind.MICROBUS, TrafficKind.AMBULANCE, TrafficKind.COMMERCIAL_VAN -> 5.5f
+                    else -> 4.9f
+                }
+                val wid = when (v.kind) {
+                    TrafficKind.URBAN_BUS, TrafficKind.COACH_BUS -> 2.52f
+                    TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 2.4f
+                    else -> 1.95f
+                }
+                // Dual-layer grounded contact shadow (LOD skips soft outer layer past 135m for FPS)
+                if (distToCam < 135f) {
+                    drawShadowBlob(v.x, v.z, wid * 1.54f, len * 1.22f, yDeg, alpha = 0.36f, yOffset = 0.048f)
+                }
                 drawShadowBlob(v.x, v.z, wid * 1.16f, len * 1.02f, yDeg, alpha = 0.76f, yOffset = 0.052f)
                 val tint = when (v.kind) {
-                    TrafficKind.POLICE -> null
+                    TrafficKind.POLICE, TrafficKind.AMBULANCE -> null
                     TrafficKind.SEDAN -> if (model === taxiModel) null else floatArrayOf(v.r, v.g, v.b)
                     TrafficKind.FIRE_TRUCK -> floatArrayOf(0.88f, 0.12f, 0.12f)
-                    TrafficKind.AMBULANCE -> floatArrayOf(0.96f, 0.96f, 0.98f)
                     else -> floatArrayOf(v.r, v.g, v.b)
                 }
+                val isEmergency = v.kind == TrafficKind.POLICE || v.kind == TrafficKind.AMBULANCE || v.kind == TrafficKind.FIRE_TRUCK
+                val blinkNow = sim.signalBlinkOn && (v.turnSignalLeft || v.turnSignalRight)
                 model.draw(
                     shader = worldShader,
                     worldX = v.x,
-                    worldY = 0.02f,
+                    worldY = 0.02f + v.suspHeaveY,
                     worldZ = v.z,
                     rotYDeg = yDeg,
                     scale = 1.0f,
@@ -4069,25 +5140,29 @@ class SimRenderer(
                     scratchModel = modelMatrix,
                     scratchMvp = mvpMatrix,
                     nightFactor = nightFactor,
-                    lightsOn = isDark,
-                    braking = v.speed < 0.8f,
+                    pitchDeg = v.pitchDeg,
+                    rollDeg = v.rollDeg,
+                    lightsOn = lowVis,
+                    braking = v.brakeLightOn,
+                    blinkActive = blinkNow,
                     liveryTint = tint,
                     sirenRedOn = v.kind == TrafficKind.POLICE && sirenFlash,
                     sirenBlueOn = v.kind == TrafficKind.POLICE && !sirenFlash
                 ) { nodeName, outM ->
-                    if (nodeName.startsWith("Wheel_")) {
-                        Matrix.rotateM(outM, 0, spin, 1f, 0f, 0f)
+                    if (nodeName.startsWith("Wheel_Front_")) {
+                        Matrix.rotateM(outM, 0, steerDeg, 0f, 1f, 0f)
+                        Matrix.rotateM(outM, 0, if (nodeName.endsWith("_R")) -spin else spin, 1f, 0f, 0f)
+                    } else if (nodeName.startsWith("Wheel_")) {
+                        Matrix.rotateM(outM, 0, if (nodeName.endsWith("_R")) -spin else spin, 1f, 0f, 0f)
                     }
                 }
-                // Roof emergency lightbar for Ambulance / Fire Truck (police car has built-in LightRed/LightBlue!)
-                if (v.kind == TrafficKind.AMBULANCE || v.kind == TrafficKind.FIRE_TRUCK) {
-                    val barY = if (v.kind == TrafficKind.FIRE_TRUCK) 3.45f else 2.45f
+                // Roof emergency lightbar for Fire Truck (police/ambulance pro GLBs include lightbars)
+                if (v.kind == TrafficKind.FIRE_TRUCK) {
                     val rCol = if (sirenFlash) floatArrayOf(1f, 0.12f, 0.12f) else floatArrayOf(0.12f, 0.48f, 1f)
-                    drawBoxTransformed(v.x, barY, v.z, 1.15f, 0.24f, 0.36f, yDeg, 0f, 0f, rCol[0], rCol[1], rCol[2], emissive = 1f)
+                    drawBoxTransformed(v.x, 3.45f + v.suspHeaveY, v.z, 1.15f, 0.24f, 0.36f, yDeg, 0f, 0f, rCol[0], rCol[1], rCol[2], emissive = 1f)
                 }
-                // Flanking red/blue strobe ground wash pools on moving emergency vehicles
-                val isEmergency = v.kind == TrafficKind.POLICE || v.kind == TrafficKind.AMBULANCE || v.kind == TrafficKind.FIRE_TRUCK
-                if (isEmergency && VecMath.dist2D(v.x, v.z, camPos[0], camPos[2]) < 110f) {
+                // Flanking red/blue strobe ground wash pools on moving emergency vehicles (LOD < 110m)
+                if (isEmergency && distToCam < 110f) {
                     val sinE = sin(v.headingRad)
                     val cosE = cos(v.headingRad)
                     val sideOff = wid * 1.15f
@@ -4096,9 +5171,8 @@ class SimRenderer(
                     drawBoxTransformed(v.x + cosE * sideOff, 0.11f, v.z - sinE * sideOff, 2.8f, 0.03f, 4.4f, yDeg, 0f, 0f, sr, 0.14f, sb, emissive = 1.0f, alpha = if (isDark) 0.28f else 0.14f)
                     drawBoxTransformed(v.x - cosE * sideOff, 0.11f, v.z + sinE * sideOff, 2.8f, 0.03f, 4.4f, yDeg, 0f, 0f, sb, 0.14f, sr, emissive = 1.0f, alpha = if (isDark) 0.28f else 0.14f)
                 }
-                // Night, rain & fog twin headlight ground beams + rear red taillight/brake asphalt glow
-                val lowVis = isDark || sim.weather == WeatherType.RAIN || sim.weather == WeatherType.STORM || sim.weather == WeatherType.FOG
-                if (!v.crashed && VecMath.dist2D(v.x, v.z, camPos[0], camPos[2]) < 125f) {
+                // Night, rain & fog headlight ground beams + rear brake asphalt glow + blinking turn signal pools (LOD < 115m)
+                if (!v.crashed && distToCam < 115f) {
                     val sinV = sin(v.headingRad)
                     val cosV = cos(v.headingRad)
                     if (lowVis) {
@@ -4108,11 +5182,16 @@ class SimRenderer(
                         drawBoxTransformed(v.x + sinV * beamDist + cosV * hOff, 0.11f, v.z + cosV * beamDist - sinV * hOff, wid * 0.44f, 0.03f, 9.2f, yDeg, 0f, 0f, 1.0f, 0.94f, 0.74f, emissive = 0.92f, alpha = hAlpha)
                         drawBoxTransformed(v.x + sinV * beamDist - cosV * hOff, 0.11f, v.z + cosV * beamDist + sinV * hOff, wid * 0.44f, 0.03f, 9.2f, yDeg, 0f, 0f, 1.0f, 0.94f, 0.74f, emissive = 0.92f, alpha = hAlpha)
                     }
-                    val isBraking = v.speed < 0.8f
-                    if (lowVis || isBraking) {
+                    if (lowVis || v.brakeLightOn) {
                         val tailDist = len * 0.5f + 1.25f
-                        val tailAlpha = if (isBraking) 0.36f else 0.16f
-                        drawBoxTransformed(v.x - sinV * tailDist, 0.10f, v.z - cosV * tailDist, wid * 1.18f, 0.03f, if (isBraking) 3.1f else 2.0f, yDeg, 0f, 0f, 1.0f, 0.11f, 0.09f, emissive = 0.96f, alpha = tailAlpha)
+                        val tailAlpha = if (v.brakeLightOn) 0.38f else 0.16f
+                        drawBoxTransformed(v.x - sinV * tailDist, 0.10f, v.z - cosV * tailDist, wid * 1.18f, 0.03f, if (v.brakeLightOn) 3.1f else 2.0f, yDeg, 0f, 0f, 1.0f, 0.11f, 0.09f, emissive = 0.96f, alpha = tailAlpha)
+                    }
+                    if (blinkNow && distToCam < 85f) {
+                        val sideSign = if (v.turnSignalLeft) 1f else -1f
+                        val sOff = wid * 0.52f * sideSign
+                        drawBoxTransformed(v.x + sinV * (len * 0.48f) + cosV * sOff, 0.92f + v.suspHeaveY, v.z + cosV * (len * 0.48f) - sinV * sOff, 0.22f, 0.16f, 0.22f, yDeg, 0f, 0f, 1.0f, 0.68f, 0.08f, emissive = 1.0f)
+                        drawBoxTransformed(v.x - sinV * (len * 0.48f) + cosV * sOff, 0.92f + v.suspHeaveY, v.z - cosV * (len * 0.48f) - sinV * sOff, 0.22f, 0.16f, 0.22f, yDeg, 0f, 0f, 1.0f, 0.68f, 0.08f, emissive = 1.0f)
                     }
                 }
                 // Accident hazard flash + ground amber blink + rising smoke plume when crashed
@@ -4242,25 +5321,66 @@ class SimRenderer(
         }
 
         // 1. PRIORITY: Real visible boarding & disembarking passengers walking onto/off the bus!
+        val pedMaxDist = when (sim.settings.graphicsQuality) {
+            com.example.data.model.GraphicsQuality.ULTRA -> 115f
+            com.example.data.model.GraphicsQuality.HIGH -> 102f
+            com.example.data.model.GraphicsQuality.MEDIUM -> 82f
+            com.example.data.model.GraphicsQuality.LOW -> 64f
+        }
         for (bp in sim.boardingPassengers) {
-            if (bp.stage == com.example.engine.world.PassengerStage.BOARDED) continue
+            if (bp.stage == com.example.engine.world.PassengerStage.BOARDED ||
+                bp.stage == com.example.engine.world.PassengerStage.WALKING_TO_SEAT ||
+                bp.stage == com.example.engine.world.PassengerStage.SITTING_DOWN ||
+                bp.stage == com.example.engine.world.PassengerStage.STANDING_UP
+            ) continue
             if (!isVisible(bp.x, bp.z, 130f, 10f)) continue
+            val dCam = VecMath.dist2D(camPos[0], camPos[2], bp.x, bp.z)
+            val lod = humanLodForDist(dCam)
+            val seed = bp.queueIndex * 1.47f + bp.variant * 0.61f + bp.garmentTintIdx * 0.37f
+            val pose = when (bp.stage) {
+                com.example.engine.world.PassengerStage.WAITING_AT_STOP -> if (bp.isWaving) "Wave" else "Wait"
+                com.example.engine.world.PassengerStage.CLIMBING_IN -> "Climb"
+                else -> null
+            }
+            val isSenior = bp.demographic == com.example.engine.world.HumanDemographic.SENIOR
             drawHumanCharacter(
                 x = bp.x, z = bp.z, headingRad = bp.headingRad,
                 walkPhase = bp.walkPhase, moveSpeed = bp.speed,
                 shirtR = 0.85f, shirtG = 0.85f, shirtB = 0.85f,
                 hasCap = false,
                 variant = bp.variant,
-                worldY = bp.y
+                worldY = bp.y,
+                poseOverride = pose,
+                lookYawDeg = bp.lookYawDeg,
+                lookPitchDeg = expressionPitchDeg(bp.expression, seed),
+                garmentTintIdx = bp.garmentTintIdx,
+                scaleOverride = bp.scaleFactor,
+                spineStoopDeg = if (isSenior) 7f else 0f,
+                blinkAmt = if (lod == 2) 0f else computeBlinkAmt(seed, bp.expression),
+                lodLevel = lod
             )
             drawnHumans++
         }
 
-        // 2. Realistic sidewalk pedestrians + injured accident pedestrians lying flat!
+        // 2. Realistic sidewalk/terminal/shop/stop/conversing pedestrians (adults, youth, seniors, parent+child pairs) + injured!
         for (p in sim.pedestrians) {
+            if (p.isInsideHidden) continue
             val isInjured = p.walkState == com.example.engine.world.PedestrianWalkState.INJURED
             if (!isInjured && drawnHumans >= maxHumans) continue
-            if (!isVisible(p.x, p.z, 115f, 10f)) continue
+            if (!isVisible(p.x, p.z, if (isInjured) 125f else pedMaxDist, 10f)) continue
+            val dCam = VecMath.dist2D(camPos[0], camPos[2], p.x, p.z)
+            val lod = if (isInjured) 0 else humanLodForDist(dCam)
+            val seed = p.homeX * 0.17f + p.homeZ * 0.23f + p.variant * 0.79f
+            val pose = when {
+                isInjured -> null
+                p.walkState == com.example.engine.world.PedestrianWalkState.CONVERSING -> "Talk"
+                p.walkState == com.example.engine.world.PedestrianWalkState.WAITING_AT_STOP -> if (p.isWaving) "Wave" else "Wait"
+                p.isWaving -> "Wave"
+                p.walkState == com.example.engine.world.PedestrianWalkState.WAITING_AT_CROSSWALK -> "Wait"
+                p.currentSpeed < 0.25f -> "Wait"
+                else -> null
+            }
+            val isSenior = p.demographic == com.example.engine.world.HumanDemographic.SENIOR
             drawHumanCharacter(
                 x = p.x, z = p.z, headingRad = p.headingRad,
                 walkPhase = p.walkPhase, moveSpeed = if (isInjured) 0f else p.currentSpeed,
@@ -4268,7 +5388,15 @@ class SimRenderer(
                 hasCap = p.isOfficer,
                 variant = if (p.isOfficer) 8 else p.variant,
                 worldY = if (isInjured) 0.22f else 0.02f,
-                pitchDeg = if (isInjured) 90f else 0f
+                pitchDeg = if (isInjured) 90f else 0f,
+                poseOverride = pose,
+                lookYawDeg = p.lookYawDeg,
+                lookPitchDeg = if (isInjured) 0f else expressionPitchDeg(p.expression, seed),
+                garmentTintIdx = p.garmentTintIdx,
+                scaleOverride = p.scaleFactor,
+                spineStoopDeg = if (isSenior) 7f else 0f,
+                blinkAmt = if (isInjured || lod == 2) 0f else computeBlinkAmt(seed, p.expression),
+                lodLevel = lod
             )
             drawnHumans++
         }
@@ -4289,16 +5417,28 @@ class SimRenderer(
             for (c in crew) {
                 if (drawnHumans >= maxHumans) break
                 if (c[0] < 90f && sim.world.roadClearance(c[0], c[1]) < 2.4f) continue
-                if (!isVisible(c[0], c[1], 95f, 8f)) continue
+                if (!isVisible(c[0], c[1], pedMaxDist.coerceAtMost(95f), 8f)) continue
+                val dCam = VecMath.dist2D(camPos[0], camPos[2], c[0], c[1])
+                val lod = humanLodForDist(dCam)
                 val v = c[3].toInt()
                 val jog = if (v == 7) 4.2f else 0f
                 val phase = if (v == 7) frameTimeSec * 11.5f else 0f
+                val lookTx = if (sim.playerMode == PlayerMode.ON_FOOT) sim.playerX else sim.busX
+                val lookTz = if (sim.playerMode == PlayerMode.ON_FOOT) sim.playerZ else sim.busZ
+                val crewLook = if (VecMath.dist2D(c[0], c[1], lookTx, lookTz) < 22f) {
+                    (VecMath.wrapAngle(VecMath.headingFromDelta(lookTx - c[0], lookTz - c[1]) - c[2]) * VecMath.RAD_TO_DEG).coerceIn(-38f, 38f)
+                } else 0f
+                val crewSeed = c[0] * 0.13f + c[1] * 0.19f + v * 0.7f
                 drawHumanCharacter(
                     x = c[0], z = c[1], headingRad = c[2],
                     walkPhase = phase, moveSpeed = jog,
                     shirtR = 0.8f, shirtG = 0.8f, shirtB = 0.8f,
                     hasCap = false,
-                    variant = v
+                    variant = v,
+                    poseOverride = if (v == 7) null else "Wait",
+                    lookYawDeg = crewLook,
+                    blinkAmt = if (lod == 2) 0f else computeBlinkAmt(crewSeed, com.example.engine.world.FacialExpression.NEUTRAL),
+                    lodLevel = lod
                 )
                 // Night-duty reflective vest / torch pool for emergency crew & officers
                 if (nightFactor > 0.5f && v in 8..11) {
@@ -4339,40 +5479,91 @@ class SimRenderer(
         }
     }
 
+    private fun skinnedModelForVariant(variant: Int): GlbSkinnedModel? = when (variant) {
+        1 -> casualWomanModel
+        2 -> businessManModel
+        3 -> soldierModel
+        4 -> doctorModel
+        5 -> businessWomanModel
+        6 -> constructionWorkerModel
+        7 -> runnerWomanModel
+        8 -> patrolOfficerModel ?: soldierModel
+        9 -> trafficOfficerModel ?: patrolOfficerModel ?: soldierModel
+        10 -> fireCaptainModel ?: constructionWorkerModel
+        11 -> stationFirefighterModel ?: fireCaptainModel ?: constructionWorkerModel
+        12 -> grandfatherModel ?: oldManModel ?: businessManModel
+        13 -> retiredGardenerModel ?: oldManModel ?: casualManOrNull()
+        14 -> childModel ?: driverModel
+        15 -> oldManModel ?: grandfatherModel ?: businessManModel
+        else -> driverModel
+    }
+
+    private fun casualManOrNull(): GlbSkinnedModel? = driverModel
+
+    private fun humanLodForDist(dist: Float): Int = when {
+        dist < 28f -> 0
+        dist < 62f -> 1
+        else -> 2
+    }
+
+    private fun computeBlinkAmt(
+        phaseSeed: Float,
+        expression: com.example.engine.world.FacialExpression
+    ): Float {
+        val period = when (expression) {
+            com.example.engine.world.FacialExpression.ALERT -> 3.1f
+            com.example.engine.world.FacialExpression.TALKING -> 3.6f
+            else -> 4.4f
+        } + ((phaseSeed * 1.31f) % 1.1f).let { if (it < 0f) -it else it }
+        val t = (frameTimeSec + abs(phaseSeed * 3.17f)) % period
+        val blinkDur = 0.16f
+        return if (t < blinkDur) {
+            sin((t / blinkDur) * 3.1415927f).coerceIn(0f, 1f)
+        } else 0f
+    }
+
+    private fun expressionPitchDeg(
+        expression: com.example.engine.world.FacialExpression,
+        phaseSeed: Float
+    ): Float = when (expression) {
+        com.example.engine.world.FacialExpression.TALKING -> sin(frameTimeSec * 4.4f + phaseSeed) * 6.5f
+        com.example.engine.world.FacialExpression.FRIENDLY -> 3.0f + sin(frameTimeSec * 2.1f + phaseSeed) * 1.8f
+        com.example.engine.world.FacialExpression.ALERT -> -3.5f
+        com.example.engine.world.FacialExpression.NEUTRAL -> 0f
+    }
+
     private fun drawHumanCharacter(
         x: Float, z: Float, headingRad: Float,
         walkPhase: Float, moveSpeed: Float,
         shirtR: Float, shirtG: Float, shirtB: Float,
         hasCap: Boolean,
-        variant: Int = 0, // 0=casual_man, 1=casual_woman, 2=business_man, 3=soldier, 4=doctor, 5=business_woman, 6=construction_worker, 7=runner_woman, 8=patrol_officer, 9=traffic_officer, 10=fire_captain, 11=station_firefighter
+        variant: Int = 0, // 0..11 existing + 12=grandfather_with_cane, 13=retired_gardener, 14=child, 15=old_man
         worldY: Float = 0.02f,
-        pitchDeg: Float = 0f
+        pitchDeg: Float = 0f,
+        poseOverride: String? = null,
+        lookYawDeg: Float = 0f,
+        lookPitchDeg: Float = 0f,
+        garmentTintIdx: Int = 0,
+        scaleOverride: Float = 1.0f,
+        spineStoopDeg: Float = 0f,
+        blinkAmt: Float = 0f,
+        lodLevel: Int = 0
     ) {
         val yDeg = headingRad * VecMath.RAD_TO_DEG
         if (worldY < 0.25f) {
+            val shadowScale = if (variant == 14) 0.72f else 1.0f
             if (pitchDeg != 0f) {
-                drawShadowBlob(x, z, 1.45f, 1.85f, yDeg, alpha = 0.68f, yOffset = 0.050f)
+                drawShadowBlob(x, z, 1.45f * shadowScale, 1.85f * shadowScale, yDeg, alpha = 0.68f, yOffset = 0.050f)
             } else {
-                // Soft outer ambient shadow + tight dark foot-contact core for grounded 3D realism
-                drawShadowBlob(x, z, 1.10f, 1.10f, yDeg, alpha = 0.36f, yOffset = 0.048f)
-                drawShadowBlob(x, z, 0.56f, 0.50f, yDeg, alpha = 0.68f, yOffset = 0.052f)
+                // Soft outer ambient shadow (skipped on distant LOD 2 for GPU fill-rate) + tight dark foot-contact core
+                if (lodLevel < 2) {
+                    drawShadowBlob(x, z, 1.10f * shadowScale, 1.10f * shadowScale, yDeg, alpha = 0.36f, yOffset = 0.048f)
+                }
+                drawShadowBlob(x, z, 0.56f * shadowScale, 0.50f * shadowScale, yDeg, alpha = 0.68f, yOffset = 0.052f)
             }
         }
 
-        val skinned = when (variant) {
-            1 -> casualWomanModel
-            2 -> businessManModel
-            3 -> soldierModel
-            4 -> doctorModel
-            5 -> businessWomanModel
-            6 -> constructionWorkerModel
-            7 -> runnerWomanModel
-            8 -> patrolOfficerModel ?: soldierModel
-            9 -> trafficOfficerModel ?: patrolOfficerModel ?: soldierModel
-            10 -> fireCaptainModel ?: constructionWorkerModel
-            11 -> stationFirefighterModel ?: fireCaptainModel ?: constructionWorkerModel
-            else -> driverModel
-        }
+        val skinned = skinnedModelForVariant(variant)
         if (skinned != null) {
             val clip = when {
                 pitchDeg != 0f -> "Idle"
@@ -4380,19 +5571,35 @@ class SimRenderer(
                 moveSpeed > 0.28f -> "Walk"
                 else -> "Idle"
             }
+            val blendClip = when {
+                pitchDeg != 0f -> null
+                moveSpeed in 0.28f..1.0f -> "Idle"
+                moveSpeed in 2.6f..3.2f -> "Run"
+                else -> null
+            }
+            val blendFactor = when {
+                blendClip == "Idle" -> (1.0f - (moveSpeed - 0.28f) / 0.72f).coerceIn(0f, 1f) * 0.65f
+                blendClip == "Run" -> ((moveSpeed - 2.6f) / 0.6f).coerceIn(0f, 1f) * 0.7f
+                else -> 0f
+            }
             val animT = if (clip == "Idle") {
                 frameTimeSec + (x * 0.13f + z * 0.19f)
             } else {
                 // Exact cycle timing synchronized with footstep phase so feet never skate
                 (walkPhase / 6.28318f) * if (clip == "Run") 0.68f else 0.98f
             }
+            // Only apply varied garment tints to civilian/passenger models (preserve official uniforms!)
+            val tintCivilian = variant in intArrayOf(0, 1, 2, 5, 7, 12, 13, 14, 15) && garmentTintIdx > 0
+            val topTint = if (tintCivilian) HUMAN_TOP_TINTS[garmentTintIdx % HUMAN_TOP_TINTS.size] else null
+            val pantsTint = if (tintCivilian) HUMAN_PANTS_TINTS[(garmentTintIdx + 3) % HUMAN_PANTS_TINTS.size] else null
+
             skinned.draw(
                 shader = skinnedShader,
                 worldX = x,
                 worldY = worldY,
                 worldZ = z,
                 rotYDeg = yDeg,
-                scale = 1.0f,
+                scale = scaleOverride,
                 clipName = clip,
                 timeSec = animT,
                 vpMatrix = vpMatrix,
@@ -4403,7 +5610,18 @@ class SimRenderer(
                 fogStart = activeFogStart,
                 fogEnd = activeFogEnd,
                 camPos = camPos,
-                pitchDeg = pitchDeg
+                pitchDeg = pitchDeg,
+                poseOverride = poseOverride,
+                lookYawDeg = lookYawDeg,
+                lookPitchDeg = lookPitchDeg,
+                spineStoopDeg = spineStoopDeg,
+                breathPhase = frameTimeSec * 1.9f + (x * 0.37f + z * 0.23f),
+                garmentTint = topTint,
+                pantsTint = pantsTint,
+                blendClipName = blendClip,
+                blendFactor = blendFactor,
+                blinkAmt = blinkAmt,
+                lodLevel = lodLevel
             )
             // Restore worldShader for subsequent non-skinned GLB/mesh draw calls
             worldShader.use()
@@ -4792,7 +6010,7 @@ class SimRenderer(
             // Standalone full-size spinning 3D Cummins ISB 6.7 / DT466 diesel engine showroom inspection!
             drawShadowBlob(0f, 0f, 4.2f, 5.2f, 0f, alpha = 0.56f, yOffset = 0.06f)
             drawBoxTransformed(0f, 0.42f, 0f, 2.2f, 0.78f, 2.6f, 0f, 0f, 0f, 0.12f, 0.16f, 0.22f)
-            val isCat = spec.bodyStyle != "CHICKEN" && spec.id != "chicken_quetzal" && spec.id.hashCode() % 2 == 0
+            val isCat = spec.id != "urbano_gt42" && spec.bodyStyle != "CHICKEN" && spec.id.hashCode() % 2 == 0
             drawDieselEngineBay(
                 wx = 0f, wy = 1.48f, wz = 0f,
                 rotYDeg = 0f,
@@ -4813,6 +6031,31 @@ class SimRenderer(
             leftBlink = false, rightBlink = false,
             doorAnim = 0f, wheelSpin = 0f, steerVisual = 0f,
             pitchDeg = 0f, rollDeg = 0f
+        )
+    }
+
+    companion object {
+        // Natural textile color multipliers applied ONLY to shirt/jacket/pants primitives (never skin/eyes!)
+        private val HUMAN_TOP_TINTS = arrayOf(
+            floatArrayOf(1.00f, 1.00f, 1.00f), // original authored texture
+            floatArrayOf(0.86f, 0.96f, 1.08f), // crisp sky-slate tint
+            floatArrayOf(1.10f, 0.84f, 0.78f), // warm terracotta/coral tint
+            floatArrayOf(0.82f, 1.06f, 0.88f), // soft sage/emerald tint
+            floatArrayOf(1.08f, 1.00f, 0.76f), // warm ochre/sand tint
+            floatArrayOf(0.98f, 0.84f, 1.06f), // muted plum/lavender tint
+            floatArrayOf(0.76f, 0.80f, 0.88f), // charcoal-indigo tint
+            floatArrayOf(1.12f, 0.92f, 0.82f)  // camel/apricot tint
+        )
+
+        private val HUMAN_PANTS_TINTS = arrayOf(
+            floatArrayOf(1.00f, 1.00f, 1.00f),
+            floatArrayOf(0.82f, 0.86f, 0.96f), // indigo denim
+            floatArrayOf(0.78f, 0.78f, 0.80f), // dark slate
+            floatArrayOf(0.96f, 0.90f, 0.78f), // warm khaki
+            floatArrayOf(0.84f, 0.76f, 0.70f), // espresso brown
+            floatArrayOf(0.92f, 0.94f, 0.98f), // light stone grey
+            floatArrayOf(0.74f, 0.84f, 0.78f), // olive twill
+            floatArrayOf(0.86f, 0.82f, 0.86f)  // charcoal plum
         )
     }
 }

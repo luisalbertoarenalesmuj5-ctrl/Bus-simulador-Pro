@@ -27,6 +27,9 @@ interface SimDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertOwnedBus(bus: OwnedBusEntity)
 
+    @Query("DELETE FROM owned_buses WHERE busId = :busId")
+    suspend fun deleteOwnedBus(busId: String)
+
     @Query("SELECT * FROM hired_drivers ORDER BY id ASC")
     fun observeDrivers(): Flow<List<HiredDriverEntity>>
 
@@ -35,6 +38,9 @@ interface SimDao {
 
     @Update
     suspend fun updateDriver(driver: HiredDriverEntity)
+
+    @Query("UPDATE hired_drivers SET assignedBusId = :toBusId WHERE assignedBusId = :fromBusId")
+    suspend fun reassignDriversBus(fromBusId: String, toBusId: String)
 
     @Query("SELECT * FROM completed_routes ORDER BY completedAtMs DESC LIMIT 20")
     fun observeCompletedRoutes(): Flow<List<CompletedRouteEntity>>

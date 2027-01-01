@@ -14,7 +14,7 @@ data class PlayerProfileEntity(
     val totalKm: Float = 0f,
     val totalPassengers: Int = 0,
     val routesCompleted: Int = 0,
-    val activeBusId: String = "chicken_quetzal",
+    val activeBusId: String = "urbano_gt42",
     val reputation: Float = 4.8f
 )
 

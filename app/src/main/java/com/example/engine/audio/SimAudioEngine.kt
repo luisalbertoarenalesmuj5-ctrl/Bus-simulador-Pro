@@ -28,6 +28,10 @@ class SimAudioEngine {
     @Volatile var speedRatio: Float = 0f
     @Volatile var cobbleActive: Boolean = false
     @Volatile var jakeBrakeOn: Boolean = false
+    @Volatile var inCabin: Boolean = false
+    @Volatile var passengerCount: Int = 0
+    @Volatile var wiperActive: Boolean = false
+    @Volatile var suspensionVib: Float = 0f
 
     @Volatile private var airBrakeSamples = 0
     @Volatile private var clickSamples = 0
@@ -37,6 +41,7 @@ class SimAudioEngine {
     @Volatile private var impactSamples = 0
     @Volatile private var crankSamples = 0
     @Volatile private var blowOffSamples = 0
+    @Volatile private var trafficHornSamples = 0
 
     private val sampleRate = 22050
 
@@ -97,6 +102,10 @@ class SimAudioEngine {
             var crankPhase = 0.0
             var blowOffPhase = 0.0
             var jakePhase = 0.0
+            var cabinRattlePhase = 0.0
+            var wiperTimer = 0.0
+            var murmurLP = 0.0
+            var murmurPhase = 0.0
             val rng = Random(123)
 
             while (running) {
@@ -105,6 +114,10 @@ class SimAudioEngine {
                 val targetLoad = throttleLoad.coerceIn(0f, 1.0f).toDouble()
                 val targetSpeed = speedRatio.coerceIn(0f, 1.0f).toDouble()
                 val cobbleOn = cobbleActive && engineOn
+                val cabinMode = inCabin
+                val paxAmt = (passengerCount / 14.0).coerceIn(0.0, 1.0)
+                val suspAmp = suspensionVib.coerceIn(0f, 1.0f).toDouble()
+                val wipersOn = wiperActive && engineOn
 
                 // Trigger diesel starter crank on ignition on, or air-valve sigh on shutdown
                 if (engineOn && !prevEngineOn) {
@@ -151,12 +164,18 @@ class SimAudioEngine {
                             sin(engPhase * 4.0) * 0.05 +
                             sin(subPhase) * 0.34
                         val chug = 0.76 + 0.24 * sin(subPhase * 0.5)
-                        val loadBoost = 0.14 + smoothLoad * 0.15
-                        sample += (cyl * chug + noiseLP2 * 0.22 + noiseLP * 0.08) * loadBoost
+                        val loadBoost = (0.14 + smoothLoad * 0.15) * if (cabinMode) 0.88 else 1.0
+                        val rawDiesel = if (cabinMode) {
+                            // Inside-cabin acoustics: warmer deep engine block thrum, gentler harsh highs
+                            cyl * chug * 0.84 + sin(subPhase) * 0.24 + noiseLP2 * 0.28 + noiseLP * 0.03
+                        } else {
+                            cyl * chug + noiseLP2 * 0.22 + noiseLP * 0.08
+                        }
+                        sample += rawDiesel * loadBoost
                         engPhase += wobbleStep
 
                         // Authentic DT466 / Cummins Turbocharger spool whistle under boost
-                        val turboGain = ((smoothRpm - 0.26) * 0.056 * (0.35 + smoothLoad * 0.65)).coerceIn(0.0, 0.052)
+                        val turboGain = ((smoothRpm - 0.26) * (if (cabinMode) 0.042 else 0.056) * (0.35 + smoothLoad * 0.65)).coerceIn(0.0, 0.052)
                         if (turboGain > 0.001) {
                             sample += sin(turboPhase) * turboGain
                         }
@@ -218,22 +237,60 @@ class SimAudioEngine {
                         revTimer = 0.0
                     }
 
-                    // Dual-layer rain patter ambience
+                    // Dual-layer rain patter ambience (softer muffled roof drumming inside cabin)
                     if (rainIntensity > 0.01f) {
-                        sample += (white * 0.32 + noiseLP * 0.48 + noiseLP2 * 0.20) * 0.09 * rainIntensity
+                        val rainGain = if (cabinMode) 0.068 else 0.09
+                        val rainTone = if (cabinMode) {
+                            white * 0.12 + noiseLP * 0.44 + noiseLP2 * 0.44
+                        } else {
+                            white * 0.32 + noiseLP * 0.48 + noiseLP2 * 0.20
+                        }
+                        sample += rainTone * rainGain * rainIntensity
                     }
 
-                    // Speed-sensitive tire rolling hum, wind rush & wet spray sizzle
+                    // Rhythmic rubber windshield wiper blade sweep inside cabin
+                    if (cabinMode && wipersOn) {
+                        wiperTimer = (wiperTimer + 1.0 / sampleRate) % 1.45
+                        val sweep = if (wiperTimer < 0.34) {
+                            sin((wiperTimer / 0.34) * PI)
+                        } else if (wiperTimer in 0.72..1.04) {
+                            sin(((wiperTimer - 0.72) / 0.32) * PI)
+                        } else 0.0
+                        if (sweep > 0.01) {
+                            val friction = (noiseLP * 0.68 + white * 0.22) * (0.55 + 0.45 * (1.0 - rainIntensity))
+                            sample += friction * sweep * 0.032
+                        }
+                    } else {
+                        wiperTimer = 0.0
+                    }
+
+                    // Subtle cozy passenger cabin murmur ambience (only audible inside bus when passengers ride)
+                    if (cabinMode && paxAmt > 0.05) {
+                        murmurPhase += (2.0 * PI * (0.55 + paxAmt * 0.35)) / sampleRate
+                        if (murmurPhase > 200 * PI) murmurPhase -= 200 * PI
+                        val breathMod = 0.42 + 0.58 * (0.5 + 0.5 * sin(murmurPhase) * sin(murmurPhase * 2.3 + 1.1))
+                        murmurLP += (noiseLP2 - murmurLP) * 0.035
+                        sample += (murmurLP * 0.75 + noiseLP2 * 0.25) * 0.055 * paxAmt * breathMod
+                    }
+
+                    // Speed-sensitive tire rolling hum, wind rush, wet spray & cabin trim vibration rattle
                     if (engineOn && smoothSpeed > 0.06) {
                         val wetBoost = 1.0 + rainIntensity * 0.65
-                        val tireHum = (noiseLP2 * 0.70 + noiseLP * 0.30) * 0.14 * smoothSpeed * wetBoost
-                        val windRush = (noiseLP * 0.55 + white * 0.25) * 0.085 * smoothSpeed * smoothSpeed
+                        val tireHum = (noiseLP2 * 0.70 + noiseLP * 0.30) * (if (cabinMode) 0.11 else 0.14) * smoothSpeed * wetBoost
+                        val windRush = (noiseLP * 0.55 + white * 0.25) * (if (cabinMode) 0.042 else 0.085) * smoothSpeed * smoothSpeed
                         sample += tireHum + windRush
-                        if (cobbleOn) {
+                        if (cobbleOn || suspAmp > 0.08) {
+                            val vibScale = (if (cobbleOn) 0.07 else 0.0) + suspAmp * 0.065
                             cobblePhase += (2.0 * PI * (10.0 + smoothSpeed * 22.0)) / sampleRate
                             if (cobblePhase > 200 * PI) cobblePhase -= 200 * PI
                             val thump = sin(cobblePhase)
-                            sample += (thump * thump * thump) * 0.07 * smoothSpeed
+                            sample += (thump * thump * thump) * vibScale * (0.35 + smoothSpeed * 0.65)
+                            if (cabinMode) {
+                                cabinRattlePhase += (2.0 * PI * (34.0 + smoothRpm * 24.0)) / sampleRate
+                                if (cabinRattlePhase > 200 * PI) cabinRattlePhase -= 200 * PI
+                                val trimRattle = sin(cabinRattlePhase) * 0.5 + noiseLP * 0.5
+                                sample += trimRattle * 0.034 * (suspAmp + if (cobbleOn) 0.55 else 0.0).coerceAtMost(1.0)
+                            }
                         }
                     }
 
@@ -306,6 +363,16 @@ class SimAudioEngine {
                         impactSamples--
                     }
 
+                    if (trafficHornSamples > 0) {
+                        val env = (trafficHornSamples / 6200.0).coerceIn(0.0, 1.0)
+                        val tPos = (6200 - trafficHornSamples).toDouble() / sampleRate
+                        val gate = if (tPos < 0.02) tPos / 0.02 else env
+                        val f1 = sin(2.0 * PI * 415.0 * tPos)
+                        val f2 = sin(2.0 * PI * 523.0 * tPos)
+                        sample += (f1 * 0.55 + f2 * 0.45) * 0.14 * gate
+                        trafficHornSamples--
+                    }
+
                     // Smooth analog soft-clipper prevents harsh digital distortion
                     val raw = sample * vol
                     val limited = raw / (1.0 + kotlin.math.abs(raw) * 0.42)
@@ -350,5 +417,9 @@ class SimAudioEngine {
 
     fun triggerImpact() {
         impactSamples = 4800
+    }
+
+    fun triggerTrafficHorn() {
+        if (trafficHornSamples <= 0) trafficHornSamples = 6200
     }
 }

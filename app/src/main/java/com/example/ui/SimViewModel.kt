@@ -231,9 +231,9 @@ class SimViewModel(application: Application) : AndroidViewModel(application) {
         val preset = com.example.data.model.findGtLivery(presetId)
         viewModelScope.launch {
             repo.updateSettings { it.copy(gtLiveryId = preset.id) }
-            val ob = ownedBuses.value.firstOrNull { it.busId == "chicken_quetzal" }
+            val ob = ownedBuses.value.firstOrNull { it.busId == "urbano_gt42" }
             if (ob != null) {
-                repo.customizeBus("chicken_quetzal", preset.primaryHex, preset.accentHex, ob.interiorTheme)
+                repo.customizeBus("urbano_gt42", preset.primaryHex, preset.accentHex, ob.interiorTheme)
             }
             audio.triggerChime()
             _lastToast.value = "Librea ${preset.name} (${preset.route}) aplicada"

@@ -35,7 +35,9 @@ data class GlbMaterialInfo(
     val isScreenOrSign: Boolean = false,
     val isLiveryBody: Boolean = false,
     val isGlass: Boolean = false,
-    val isInteriorTrim: Boolean = false
+    val isInteriorTrim: Boolean = false,
+    val roughness: Float = 0.52f,
+    val metallic: Float = 0.0f
 )
 
 class GlbPrimitive(
@@ -150,6 +152,8 @@ class GlbPrimitive(
             else -> 0f
         }
         GLES20.glUniform1f(shader.uEmissive, emissive.coerceIn(0f, 1f))
+        GLES20.glUniform1f(shader.uMatRoughness, material.roughness)
+        GLES20.glUniform1f(shader.uMatMetallic, material.metallic)
 
         if (useTex) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -242,6 +246,7 @@ class GlbModel(
         glassAlphaOverride: Float? = null,
         interiorLightBoost: Float = 0f,
         interiorRedOverride: Boolean = false,
+        wheelWorldYOffsetProvider: ((String) -> Float)? = null,
         nodeAnimProvider: ((String, FloatArray) -> Unit)? = null
     ) {
         Matrix.setIdentityM(scratchModel, 0)
@@ -262,6 +267,9 @@ class GlbModel(
                 Matrix.multiplyMM(worldNodeMats[i], 0, parentM, 0, tempMatrix, 0)
             } else {
                 Matrix.multiplyMM(worldNodeMats[i], 0, parentM, 0, node.baseMatrix, 0)
+            }
+            if (wheelWorldYOffsetProvider != null && node.name.startsWith("Wheel_")) {
+                worldNodeMats[i][13] += wheelWorldYOffsetProvider(node.name)
             }
         }
 
@@ -297,6 +305,9 @@ class GlbModel(
                 )
             }
         }
+        // Restore default world PBR state cleanly after GLB model finishes
+        GLES20.glUniform1f(shader.uMatRoughness, 0.56f)
+        GLES20.glUniform1f(shader.uMatMetallic, 0.0f)
     }
 
     companion object {
@@ -443,10 +454,44 @@ class GlbModel(
                 } else 0f
 
                 val lower = name.lowercase()
+                val rawRough = (pbr?.optDouble("roughnessFactor", 0.52) ?: 0.52).toFloat().coerceIn(0.05f, 1.0f)
+                val rawMetal = (pbr?.optDouble("metallicFactor", 0.0) ?: 0.0).toFloat().coerceIn(0.0f, 1.0f)
+                val isChromeOrMetal = lower.contains("chrome") || lower.contains("rim") || lower.contains("alloy") ||
+                    lower.contains("steel") || lower.contains("brass") || lower.contains("metal") ||
+                    lower.contains("mirror") || lower.startsWith("grab") || lower.contains("rail")
+                val isRubberOrTire = lower.contains("tire") || lower.contains("tyre") || lower.contains("rubber") ||
+                    lower.contains("mud") || lower.contains("pedal") || lower.contains("wiper")
+                val isLiveryMat = lower.startsWith("livery_") || lower == "roof_white" || lower == "white_gloss" ||
+                    lower == "yellow" || lower == "paint" || lower.contains("body")
+                val isInteriorMat = lower.startsWith("seat_") || lower == "headliner" || lower == "lining" ||
+                    lower == "lining_dark" || lower == "floor" || lower == "wood" || lower == "wood_pole" ||
+                    lower == "trim" || lower == "cream" || lower == "rail_brass" || lower.startsWith("grab")
+                val isLampMat = lower == "lamp" || lower == "lens" || lower == "led" || lower.contains("head") ||
+                    lower == "lamp_red" || lower.contains("tail") || lower == "lamp_amber" || lower.contains("blink")
+
+                val effRough = when {
+                    isGlassMat -> 0.06f
+                    isChromeOrMetal -> 0.14f
+                    isRubberOrTire -> 0.86f
+                    isLampMat -> 0.12f
+                    isLiveryMat -> rawRough.coerceIn(0.16f, 0.30f)
+                    isInteriorMat -> rawRough.coerceAtLeast(0.76f)
+                    else -> rawRough
+                }
+                val effMetal = when {
+                    isGlassMat -> 0.28f
+                    isChromeOrMetal -> maxOf(rawMetal, 0.92f)
+                    isRubberOrTire -> 0.0f
+                    isLiveryMat -> maxOf(rawMetal, 0.18f)
+                    isInteriorMat -> 0.0f
+                    else -> rawMetal
+                }
+                val aGlass = if (isGlassMat) rawA.coerceAtMost(0.36f) else rawA
+
                 parsedMats += GlbMaterialInfo(
                     name = name,
                     baseR = r, baseG = g, baseB = b,
-                    alpha = a,
+                    alpha = aGlass,
                     isBlend = isBlend,
                     doubleSided = doubleSided,
                     textureId = texId,
@@ -460,11 +505,11 @@ class GlbModel(
                     isSirenBlue = lower == "lightblue",
                     isCabinLight = lower == "light",
                     isScreenOrSign = lower == "screens" || lower == "signs" || lower.contains("dest"),
-                    isLiveryBody = lower.startsWith("livery_") || lower == "roof_white" || lower == "white_gloss" || lower == "yellow" || lower == "paint",
+                    isLiveryBody = isLiveryMat && !lower.contains("body_dark"),
                     isGlass = isGlassMat,
-                    isInteriorTrim = lower.startsWith("seat_") || lower == "headliner" || lower == "lining" ||
-                        lower == "lining_dark" || lower == "floor" || lower == "wood" || lower == "wood_pole" ||
-                        lower == "trim" || lower == "cream" || lower == "rail_brass" || lower.startsWith("grab")
+                    isInteriorTrim = isInteriorMat,
+                    roughness = effRough,
+                    metallic = effMetal
                 )
             }
 

@@ -364,7 +364,7 @@ fun MenuScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        val isGtBus = activeBus.bodyStyle == "CHICKEN" || activeBus.id == "chicken_quetzal"
+                        val isGtBus = activeBus.id == "urbano_gt42" || activeBus.bodyStyle == "CHICKEN"
                         val gtLabel = if (isGtBus) {
                             val p = com.example.data.model.findGtLivery(gtLiveryId)
                             "${p.shortName} • ${p.plateText}"

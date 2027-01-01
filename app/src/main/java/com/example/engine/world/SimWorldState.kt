@@ -61,6 +61,23 @@ class SimWorldSimulation(
     var wheelSpinRad: Float = 0f
     var bodyPitchDeg: Float = 0f
     var bodyRollDeg: Float = 0f
+    var suspHeaveY: Float = 0f
+    private var suspHeaveVel: Float = 0f
+    private var bodyPitchVel: Float = 0f
+    private var bodyRollVel: Float = 0f
+    var wheelJounceFrontL: Float = 0f
+    var wheelJounceFrontR: Float = 0f
+    var wheelJounceRearL: Float = 0f
+    var wheelJounceRearR: Float = 0f
+    var steerAngleLeftDeg: Float = 0f
+    var steerAngleRightDeg: Float = 0f
+    var throttleSmoothed: Float = 0f
+    var brakeSmoothed: Float = 0f
+    var brakeLightsActive: Boolean = false
+    var roadSlopeDeg: Float = 0f
+    var roadSurfaceRoughness: Float = 0f
+    private var roadBumpPhase: Float = 0f
+    var camLagOffset: Float = 0f
     var fuelRatio: Float = 0.92f
     var damageRatio: Float = 0f
     var gear: Gear = Gear.D
@@ -212,6 +229,17 @@ class SimWorldSimulation(
         }
     }
 
+    /** Remaining seconds of safe WALK green phase for synchronized pedestrian countdown signals. */
+    fun pedestrianGreenRemainingSec(signalId: String, roadAxis: String): Float {
+        val def = world.trafficSignals.firstOrNull { it.id == signalId }
+        val offset = def?.phaseOffsetSec ?: 0f
+        val cycle = ((trafficLightClock + offset) % 22f + 22f) % 22f
+        return when (roadAxis) {
+            "NS" -> if (cycle in 11.0f..19.5f) (19.5f - cycle) else 0f
+            else -> if (cycle < 8.5f) (8.5f - cycle) else 0f
+        }
+    }
+
     private fun spawnTraffic() {
         val rng = Random(91)
         val palette = listOf(
@@ -220,12 +248,15 @@ class SimWorldSimulation(
             floatArrayOf(0.88f, 0.88f, 0.90f),
             floatArrayOf(0.24f, 0.28f, 0.34f),
             floatArrayOf(0.92f, 0.62f, 0.14f),
-            floatArrayOf(0.20f, 0.60f, 0.42f)
+            floatArrayOf(0.20f, 0.60f, 0.42f),
+            floatArrayOf(0.56f, 0.24f, 0.68f)
         )
         world.trafficLoops.forEachIndexed { loopIdx, loop ->
+            // Balanced urban vs highway density keeping Android FPS rock-solid (~40 total active vehicles)
             val count = when (loopIdx) {
-                0, 1 -> 4 // Active city ring cars right around spawn!
-                else -> 5
+                0, 1 -> 6 // Lively capital city inner loops
+                2, 3 -> 5 // West / Antigua corridors
+                else -> 5 // Highland & regional loops
             }
             for (i in 0 until count) {
                 val wpIdx = (i * loop.size / count) % loop.size
@@ -236,11 +267,19 @@ class SimWorldSimulation(
                 val x = VecMath.lerp(a.x, b.x, t)
                 val z = VecMath.lerp(a.z, b.z, t)
                 val heading = VecMath.headingFromDelta(b.x - a.x, b.z - a.z)
+                val isHighway = loopIdx >= 2
                 val kind = when {
                     loopIdx == 0 && i == 1 -> TrafficKind.POLICE
                     loopIdx == 1 && i == 2 -> TrafficKind.AMBULANCE
                     loopIdx == 2 && i == 2 -> TrafficKind.FIRE_TRUCK
                     loopIdx == 5 && i == 1 -> TrafficKind.POLICE
+                    loopIdx <= 1 && i == 0 -> TrafficKind.URBAN_BUS
+                    isHighway && i == 0 -> TrafficKind.COACH_BUS
+                    i == 3 && (loopIdx % 2 == 0) -> TrafficKind.MOTORCYCLE
+                    i == 4 && (loopIdx % 2 == 1) -> TrafficKind.MOTORCYCLE
+                    i == 2 && loopIdx <= 1 -> TrafficKind.MOTORCYCLE
+                    i == 4 -> TrafficKind.COMMERCIAL_VAN
+                    i == 1 && isHighway -> TrafficKind.TRUCK
                     i % 4 == 0 -> TrafficKind.TRUCK
                     i % 3 == 0 -> TrafficKind.PICKUP
                     i % 2 == 0 -> TrafficKind.MICROBUS
@@ -250,7 +289,29 @@ class SimWorldSimulation(
                     TrafficKind.POLICE -> floatArrayOf(0.10f, 0.24f, 0.46f)
                     TrafficKind.AMBULANCE -> floatArrayOf(0.95f, 0.95f, 0.96f)
                     TrafficKind.FIRE_TRUCK -> floatArrayOf(0.82f, 0.12f, 0.12f)
+                    TrafficKind.URBAN_BUS -> floatArrayOf(0.10f, 0.72f, 0.66f)
+                    TrafficKind.COACH_BUS -> floatArrayOf(0.12f, 0.44f, 0.78f)
+                    TrafficKind.COMMERCIAL_VAN -> floatArrayOf(0.92f, 0.93f, 0.95f)
                     else -> palette[rng.nextInt(palette.size)]
+                }
+                val weight = when (kind) {
+                    TrafficKind.MOTORCYCLE -> 0.35f
+                    TrafficKind.SEDAN -> 1.0f
+                    TrafficKind.POLICE, TrafficKind.PICKUP -> 1.15f
+                    TrafficKind.COMMERCIAL_VAN, TrafficKind.AMBULANCE -> 1.32f
+                    TrafficKind.MICROBUS -> 1.45f
+                    TrafficKind.URBAN_BUS -> 2.0f
+                    TrafficKind.COACH_BUS -> 2.1f
+                    TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 2.25f
+                }
+                val maxSpd = when (kind) {
+                    TrafficKind.MOTORCYCLE -> 14.5f
+                    TrafficKind.POLICE, TrafficKind.AMBULANCE -> 14.0f
+                    TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 9.8f
+                    TrafficKind.URBAN_BUS -> 10.6f
+                    TrafficKind.COACH_BUS -> 12.2f
+                    TrafficKind.COMMERCIAL_VAN, TrafficKind.MICROBUS -> 11.8f
+                    else -> 13.0f
                 }
                 traffic += TrafficVehicle(
                     kind = kind,
@@ -259,9 +320,10 @@ class SimWorldSimulation(
                     x = x,
                     z = z,
                     headingRad = heading,
-                    speed = 8.5f,
-                    maxSpeed = if (kind == TrafficKind.TRUCK) 10f else 13f,
-                    r = col[0], g = col[1], b = col[2]
+                    speed = maxSpd * 0.68f,
+                    maxSpeed = maxSpd,
+                    r = col[0], g = col[1], b = col[2],
+                    weightClass = weight
                 )
             }
         }
@@ -291,21 +353,29 @@ class SimWorldSimulation(
                     val pz = VecMath.lerp(sw.z1, sw.z2, t)
                     if (world.roadClearance(px, pz) < 1.0f) continue
                     val dir = if (rng.nextBoolean()) 1 else -1
-                    val variant = when ((swIdx + k * 3) % 8) {
-                        0 -> 1 // casual_woman
-                        1 -> 2 // business_man
-                        2 -> 4 // doctor
-                        3 -> 5 // business_woman
-                        4 -> 6 // construction_worker
-                        5 -> 7 // runner_woman
-                        6 -> 0 // casual_man
-                        else -> 5
+                    val pick = (swIdx + k * 3) % 12
+                    val variant: Int
+                    val demo: HumanDemographic
+                    val cruise: Float
+                    val scaleF: Float
+                    when (pick) {
+                        0 -> { variant = 1; demo = HumanDemographic.ADULT; cruise = 1.55f + rng.nextFloat() * 0.35f; scaleF = 1.0f }
+                        1 -> { variant = 12; demo = HumanDemographic.SENIOR; cruise = 1.05f + rng.nextFloat() * 0.25f; scaleF = 0.96f } // grandfather_with_cane
+                        2 -> { variant = 2; demo = HumanDemographic.ADULT; cruise = 1.65f + rng.nextFloat() * 0.30f; scaleF = 1.02f }
+                        3 -> { variant = 7; demo = HumanDemographic.YOUTH; cruise = 3.35f + rng.nextFloat() * 0.50f; scaleF = 0.97f } // runner_woman
+                        4 -> { variant = 13; demo = HumanDemographic.SENIOR; cruise = 1.12f + rng.nextFloat() * 0.22f; scaleF = 0.97f } // retired_gardener
+                        5 -> { variant = 5; demo = HumanDemographic.ADULT; cruise = 1.60f + rng.nextFloat() * 0.30f; scaleF = 1.0f }
+                        6 -> { variant = 0; demo = HumanDemographic.YOUTH; cruise = 1.92f + rng.nextFloat() * 0.28f; scaleF = 0.98f }
+                        7 -> { variant = 4; demo = HumanDemographic.ADULT; cruise = 1.62f + rng.nextFloat() * 0.28f; scaleF = 1.0f }
+                        8 -> { variant = 15; demo = HumanDemographic.SENIOR; cruise = 1.08f + rng.nextFloat() * 0.20f; scaleF = 0.95f } // old_man
+                        9 -> { variant = 6; demo = HumanDemographic.ADULT; cruise = 1.52f + rng.nextFloat() * 0.25f; scaleF = 1.02f }
+                        10 -> { variant = 1; demo = HumanDemographic.YOUTH; cruise = 1.88f + rng.nextFloat() * 0.26f; scaleF = 0.96f }
+                        else -> { variant = 0; demo = HumanDemographic.ADULT; cruise = 1.58f + rng.nextFloat() * 0.30f; scaleF = 1.0f }
                     }
-                    val cruise = if (variant == 7) 3.4f + rng.nextFloat() * 0.5f else 1.45f + rng.nextFloat() * 0.6f
                     val s = shirts[rng.nextInt(shirts.size)]
                     val tx = if (dir > 0) sw.x2 else sw.x1
                     val tz = if (dir > 0) sw.z2 else sw.z1
-                    pedestrians += PedestrianNpc(
+                    val parentPed = PedestrianNpc(
                         x = px,
                         z = pz,
                         headingRad = VecMath.headingFromDelta(tx - px, tz - pz),
@@ -323,8 +393,45 @@ class SimWorldSimulation(
                         pauseTimer = rng.nextFloat() * 1.2f,
                         sidewalkIndex = swIdx,
                         sidewalkDir = dir,
-                        walkState = PedestrianWalkState.ON_SIDEWALK
+                        walkState = PedestrianWalkState.ON_SIDEWALK,
+                        demographic = demo,
+                        garmentTintIdx = (swIdx * 3 + k + 1) % 8,
+                        scaleFactor = scaleF
                     )
+                    pedestrians += parentPed
+                    // Pair selected adults cleanly with an accompanying child on the same sidewalk!
+                    if (demo == HumanDemographic.ADULT && (swIdx % 4 == 0) && k == 0 && len > 20f) {
+                        val sDirX = dx / len
+                        val sDirZ = dz / len
+                        val childX = px - sDirX * dir * 1.05f
+                        val childZ = pz - sDirZ * dir * 1.05f
+                        if (world.roadClearance(childX, childZ) >= 1.2f) {
+                            pedestrians += PedestrianNpc(
+                                x = childX,
+                                z = childZ,
+                                headingRad = parentPed.headingRad,
+                                homeX = childX,
+                                homeZ = childZ,
+                                walkPhase = rng.nextFloat() * 6.28f,
+                                walkAngle = 0f,
+                                shirtR = 0.96f, shirtG = 0.42f, shirtB = 0.24f,
+                                isOfficer = false,
+                                variant = 14, // child.glb (native 1.32m rig!)
+                                targetX = tx,
+                                targetZ = tz,
+                                currentSpeed = cruise * 0.6f,
+                                cruiseSpeed = cruise,
+                                pauseTimer = parentPed.pauseTimer,
+                                sidewalkIndex = swIdx,
+                                sidewalkDir = dir,
+                                walkState = PedestrianWalkState.ON_SIDEWALK,
+                                demographic = HumanDemographic.CHILD,
+                                garmentTintIdx = (swIdx + 2) % 8,
+                                scaleFactor = 0.96f,
+                                companionOf = parentPed
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -342,6 +449,63 @@ class SimWorldSimulation(
             shirtR = 0.14f, shirtG = 0.24f, shirtB = 0.34f,
             isOfficer = true, variant = 3, cruiseSpeed = 0f
         )
+
+        // Dedicated terminal travelers walking between ticket booths, doorways & shelters!
+        val terminalHubs = listOf(
+            Triple(24f, -18.5f, 4),   // Terminal Central Guatemala plaza
+            Triple(-220f, 263.5f, 3), // Terminal de Occidente Xela
+            Triple(130f, -26f, 2)     // Base Central de Buses yard walkway
+        )
+        for ((hubIdx, hub) in terminalHubs.withIndex()) {
+            val (hx, hz, tCount) = hub
+            for (ti in 0 until tCount) {
+                val tx = hx + (ti - tCount * 0.5f) * 3.2f
+                val tz = hz + (if (ti % 2 == 0) 1.4f else -1.2f)
+                if (hx < 90f && world.roadClearance(tx, tz) < 1.3f) continue
+                val demo = when ((hubIdx + ti) % 4) {
+                    0 -> HumanDemographic.ADULT
+                    1 -> HumanDemographic.SENIOR
+                    2 -> HumanDemographic.YOUTH
+                    else -> HumanDemographic.ADULT
+                }
+                val v = when ((hubIdx * 3 + ti) % 7) {
+                    0 -> 1
+                    1 -> 12
+                    2 -> 0
+                    3 -> 5
+                    4 -> 13
+                    5 -> 2
+                    else -> 15
+                }
+                val spd = when (demo) {
+                    HumanDemographic.SENIOR -> 1.08f + rng.nextFloat() * 0.18f
+                    HumanDemographic.YOUTH -> 1.85f + rng.nextFloat() * 0.22f
+                    else -> 1.50f + rng.nextFloat() * 0.25f
+                }
+                val s = shirts[(hubIdx + ti) % shirts.size]
+                pedestrians += PedestrianNpc(
+                    x = tx, z = tz,
+                    headingRad = rng.nextFloat() * 6.28f,
+                    homeX = tx, homeZ = tz,
+                    walkPhase = rng.nextFloat() * 6.28f,
+                    walkAngle = 0f,
+                    shirtR = s[0], shirtG = s[1], shirtB = s[2],
+                    variant = v,
+                    targetX = hx + (rng.nextFloat() - 0.5f) * 14f,
+                    targetZ = hz + (rng.nextFloat() - 0.5f) * 4.5f,
+                    currentSpeed = spd * 0.5f,
+                    cruiseSpeed = spd,
+                    pauseTimer = rng.nextFloat() * 1.6f,
+                    walkState = PedestrianWalkState.TERMINAL_WALK,
+                    demographic = demo,
+                    garmentTintIdx = (hubIdx * 2 + ti + 1) % 8,
+                    scaleFactor = if (demo == HumanDemographic.SENIOR) 0.96f else 1.0f,
+                    isTerminalWalker = true,
+                    terminalCenterX = hx,
+                    terminalCenterZ = hz
+                )
+            }
+        }
     }
 
     private fun spawnAnimals() {
@@ -540,19 +704,26 @@ class SimWorldSimulation(
         val sideZ = if (shelter != null && abs(shelter.rotYDeg) == 90f) 1f else 0f
 
         for (i in 0 until visualCount) {
-            val variant = when (i % 7) {
-                0 -> 5
-                1 -> 2
-                2 -> 1
-                3 -> 4
-                4 -> 6
-                5 -> 0
-                else -> 7
+            val (variant, demo, walkSpd, scaleF) = when (i % 8) {
+                0 -> Quad(1, HumanDemographic.ADULT, 1.72f, 1.0f)    // adult woman
+                1 -> Quad(14, HumanDemographic.CHILD, 1.85f, 0.96f)  // child paired right behind adult!
+                2 -> Quad(12, HumanDemographic.SENIOR, 1.18f, 0.97f) // grandfather with cane
+                3 -> Quad(0, HumanDemographic.YOUTH, 2.02f, 0.98f)   // young man
+                4 -> Quad(5, HumanDemographic.ADULT, 1.76f, 1.0f)    // business woman
+                5 -> Quad(13, HumanDemographic.SENIOR, 1.22f, 0.97f) // retired gardener senior
+                6 -> Quad(2, HumanDemographic.ADULT, 1.80f, 1.02f)   // business man
+                else -> Quad(15, HumanDemographic.SENIOR, 1.20f, 0.95f) // older man
             }
-            val row = (i / 4) * 1.1f
-            val col = (i % 4 - 1.5f) * 1.15f
-            val qx = baseX + sideX * col - sideZ * row
-            val qz = baseZ + sideZ * col + sideX * row
+            // Orderly queue lined up cleanly along the shelter edge with subtle natural human offset
+            val jitter = ((i % 3) - 1) * 0.14f
+            val row = (i / 5) * 0.95f
+            val col = (i % 5) * 0.98f - 1.9f
+            var qx = baseX + sideX * col + sideZ * (row + jitter)
+            var qz = baseZ + sideZ * col - sideX * (row + jitter)
+            if (world.roadClearance(qx, qz) < 1.15f) {
+                qx = baseX + sideX * (i * 0.72f - 1.2f)
+                qz = baseZ + sideZ * (i * 0.72f - 1.2f)
+            }
             boardingPassengers += PassengerActor(
                 x = qx,
                 y = 0.02f,
@@ -563,10 +734,16 @@ class SimWorldSimulation(
                 variant = variant,
                 stage = PassengerStage.WAITING_AT_STOP,
                 queueIndex = i,
-                maxWalkSpeed = 1.75f + (i % 3) * 0.18f
+                maxWalkSpeed = walkSpd,
+                demographic = demo,
+                garmentTintIdx = (i * 3 + 1) % 8,
+                scaleFactor = scaleF,
+                expression = if (demo == HumanDemographic.YOUTH || demo == HumanDemographic.CHILD) FacialExpression.FRIENDLY else FacialExpression.NEUTRAL
             )
         }
     }
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     private fun busDoorWorldPos(outsideOffset: Float): Pair<Float, Float> {
         val rightX = -cos(busHeadingRad)
@@ -645,8 +822,13 @@ class SimWorldSimulation(
             } else if (boardingPassengers.isEmpty() && abs(speedMs) < 1.8f) {
                 val shelter = world.busShelters.minByOrNull { VecMath.dist2D(busX, busZ, it.x, it.z) }
                 if (shelter != null && VecMath.dist2D(busX, busZ, shelter.x, shelter.z) < 30f) {
-                    for (i in 0 until 3) {
-                        val variant = (i * 2 + 1) % 7
+                    val stopCast = arrayOf(
+                        Quad(1, HumanDemographic.ADULT, 1.72f, 1.0f),
+                        Quad(14, HumanDemographic.CHILD, 1.85f, 0.96f),
+                        Quad(12, HumanDemographic.SENIOR, 1.18f, 0.97f)
+                    )
+                    for (i in stopCast.indices) {
+                        val (variant, demo, spd, sc) = stopCast[i]
                         val qx = shelter.x + shelter.waitOffsetX + (i - 1) * 1.15f
                         val qz = shelter.z + shelter.waitOffsetZ
                         boardingPassengers += PassengerActor(
@@ -659,7 +841,10 @@ class SimWorldSimulation(
                             variant = variant,
                             stage = PassengerStage.WAITING_AT_STOP,
                             queueIndex = i,
-                            maxWalkSpeed = 1.75f + i * 0.15f
+                            maxWalkSpeed = spd,
+                            demographic = demo,
+                            garmentTintIdx = (i * 2 + 2) % 8,
+                            scaleFactor = sc
                         )
                     }
                     boardingTimer = 0.01f
@@ -678,10 +863,14 @@ class SimWorldSimulation(
     fun cycleCamera() {
         cameraMode = when (cameraMode) {
             CameraMode.CHASE -> CameraMode.COCKPIT
-            CameraMode.COCKPIT -> CameraMode.TOP_DOWN
+            CameraMode.COCKPIT -> CameraMode.PASSENGER
+            CameraMode.PASSENGER -> CameraMode.CINEMATIC
+            CameraMode.CINEMATIC -> CameraMode.TOP_DOWN
             CameraMode.TOP_DOWN -> CameraMode.CHASE
         }
         camYawOffset = 0f
+        audio.triggerSignalClick()
+        showBanner("Cámara: ${cameraMode.label}")
     }
 
     fun shiftGearUp() {
@@ -953,6 +1142,9 @@ class SimWorldSimulation(
             audio.reverseBeepOn = false
             audio.speedRatio = 0f
             audio.cobbleActive = false
+            audio.inCabin = false
+            audio.wiperActive = false
+            audio.suspensionVib = 0f
             return
         }
 
@@ -968,6 +1160,9 @@ class SimWorldSimulation(
             audio.reverseBeepOn = false
             audio.speedRatio = 0f
             audio.cobbleActive = false
+            audio.inCabin = false
+            audio.wiperActive = false
+            audio.suspensionVib = 0f
             return
         }
 
@@ -978,6 +1173,10 @@ class SimWorldSimulation(
         audio.speedRatio = if (playerMode == PlayerMode.DRIVING) (abs(speedMs) / 28f).coerceIn(0f, 1f) else 0f
         audio.cobbleActive = playerMode == PlayerMode.DRIVING && cobbleVib > 0.02f
         audio.jakeBrakeOn = playerMode == PlayerMode.DRIVING && jakeBrakeOn
+        audio.inCabin = playerMode == PlayerMode.DRIVING && (cameraMode == CameraMode.COCKPIT || cameraMode == CameraMode.PASSENGER || inBusAisle)
+        audio.passengerCount = seatedPassengersCount
+        audio.wiperActive = playerMode == PlayerMode.DRIVING && (wipersOn || weather == WeatherType.RAIN || weather == WeatherType.STORM)
+        audio.suspensionVib = if (playerMode == PlayerMode.DRIVING) (cameraShake * 0.9f + cobbleVib * 0.85f).coerceIn(0f, 1f) else 0f
         audio.sirenOn = activeAccidents.any {
             it.police.state != EmergencyState.RETURNING || it.ambulance.state != EmergencyState.RETURNING
         }
@@ -1002,102 +1201,224 @@ class SimWorldSimulation(
 
     private fun stepDriving(dt: Float) {
         val spec = activeBusSpec ?: return
+        // Per-bus physical weight, wheelbase & air-suspension tuning so every model drives distinctly
+        val busMassFactor = when (spec.bodyStyle) {
+            "MINIBUS", "MICRO" -> 0.78f
+            "SCHOOL" -> 1.02f
+            "URBAN", "CHICKEN" -> 1.06f
+            "TOURIST" -> 1.24f
+            "PULLMAN" -> 1.34f
+            "DOUBLE_DECK" -> 1.52f
+            else -> 1.10f
+        }
+        val suspHeaveK = when (spec.bodyStyle) {
+            "MINIBUS", "MICRO" -> 34f
+            "SCHOOL" -> 28f
+            "URBAN", "CHICKEN" -> 24f
+            "TOURIST", "PULLMAN" -> 19f
+            "DOUBLE_DECK" -> 16f
+            else -> 22f
+        }
+        val suspPitchK = suspHeaveK * 0.90f
+        val suspRollK = when (spec.bodyStyle) {
+            "DOUBLE_DECK" -> 14f
+            "TOURIST", "PULLMAN" -> 18f
+            "URBAN", "CHICKEN" -> 22f
+            else -> 26f
+        }
+        val suspDampRatio = when (spec.bodyStyle) {
+            "TOURIST", "PULLMAN" -> 0.84f
+            "DOUBLE_DECK" -> 0.78f
+            "URBAN", "CHICKEN" -> 0.76f
+            else -> 0.82f
+        }
+        val physDt = dt.coerceIn(0.001f, 0.04f)
+
         val maxSpeedMs = (spec.maxSpeedKmh / 3.6f) * (1f + (engineLevel - 1) * 0.08f) * (1f - damageRatio * 0.25f)
         val accelRate = spec.acceleration * (1f + (engineLevel - 1) * 0.12f)
         val brakeRate = spec.braking * (1f + (brakeLevel - 1) * 0.14f)
 
-        // Weather-aware road traction so rain & storm lengthen stopping distance subtly
-        val roadGrip = when (weather) {
+        // Road surface type & natural grade detection (lightweight, zero allocations)
+        val onCobblestone = busX in -232f..-138f && busZ in -88f..18f
+        val onMountainGrade = busX < -240f || busZ < -260f || busZ > 240f
+        val surfaceGrip = when {
+            onCobblestone -> 0.92f
+            onMountainGrade -> 0.96f
+            else -> 1.0f
+        }
+        roadSurfaceRoughness = when {
+            onCobblestone -> 0.72f
+            onMountainGrade -> 0.28f
+            else -> 0.12f
+        }
+        // Subtle simulated longitudinal road grade on mountain corridors (uphill/downhill weight feel)
+        val targetSlope = if (onMountainGrade) {
+            (sin(busX * 0.011f + busZ * 0.009f) * 4.2f).coerceIn(-4.2f, 4.2f)
+        } else 0f
+        roadSlopeDeg = VecMath.lerp(roadSlopeDeg, targetSlope, physDt * 2.2f)
+
+        // Weather-aware road traction combined with surface grip
+        val weatherGrip = when (weather) {
             WeatherType.STORM -> 0.78f
             WeatherType.RAIN -> 0.86f
             WeatherType.FOG -> 0.95f
             else -> 1.0f
         }
+        val roadGrip = surfaceGrip * weatherGrip
         val effectiveBrakeRate = brakeRate * roadGrip
 
-        val throttle = if (fuelRatio > 0.005f && !inBusAisle) controls.throttle else 0f
-        val brake = if (inBusAisle) 1f else controls.brake
+        val rawThrottle = if (fuelRatio > 0.005f && !inBusAisle) controls.throttle.coerceIn(0f, 1f) else 0f
+        val rawBrake = if (inBusAisle) 1f else controls.brake.coerceIn(0f, 1f)
+
+        // Progressive heavy-diesel throttle & pneumatic air-brake actuation (responsive yet weighty!)
+        val throttleRamp = (if (rawThrottle > throttleSmoothed) 5.8f else 7.6f) / busMassFactor.coerceIn(0.85f, 1.35f)
+        throttleSmoothed = VecMath.lerp(throttleSmoothed, rawThrottle, (physDt * throttleRamp).coerceAtMost(1f))
+        val brakeRamp = if (rawBrake > brakeSmoothed) 6.6f else 8.4f
+        brakeSmoothed = VecMath.lerp(brakeSmoothed, rawBrake, (physDt * brakeRamp).coerceAtMost(1f))
+
+        val throttle = throttleSmoothed
+        val brake = brakeSmoothed
 
         if (inBusAisle) {
-            speedMs = VecMath.lerp(speedMs, 0f, dt * 4.5f)
+            speedMs = VecMath.lerp(speedMs, 0f, physDt * 4.5f)
             if (abs(speedMs) < 0.08f) speedMs = 0f
             val jy = controls.joyY
             if (abs(jy) > 0.08f) {
-                aisleZ = (aisleZ + jy * 2.15f * dt).coerceIn(-2.6f, 2.0f)
+                aisleZ = (aisleZ + jy * 2.15f * physDt).coerceIn(-2.6f, 2.0f)
             }
         } else if (settings.autoGearbox) {
             gear = when {
                 speedMs < -0.5f -> Gear.R
-                brake > 0.2f && speedMs <= 0.4f -> Gear.R
-                throttle > 0.05f && speedMs >= -0.3f -> Gear.D
+                rawBrake > 0.2f && speedMs <= 0.4f -> Gear.R
+                rawThrottle > 0.05f && speedMs >= -0.3f -> Gear.D
                 else -> if (speedMs < -0.1f) Gear.R else Gear.D
             }
         }
 
-        // Ultra-responsive, predictable steering with progressive center precision!
+        // Responsive steering weighted slightly by bus mass and high-speed stability
         val steerTarget = if (inBusAisle) 0f else controls.steer.coerceIn(-1f, 1f)
-        val steerSpeed = if (abs(steerTarget) > 0.05f) 11.0f else (9.5f + (abs(speedMs) * 0.08f).coerceAtMost(2.5f))
-        steerVisual = VecMath.lerp(steerVisual, steerTarget, dt * steerSpeed)
+        val steerBaseSpeed = if (abs(steerTarget) > 0.05f) 9.8f else (8.6f + (abs(speedMs) * 0.08f).coerceAtMost(2.5f))
+        val steerSpeed = steerBaseSpeed / (0.85f + busMassFactor * 0.14f)
+        steerVisual = VecMath.lerp(steerVisual, steerTarget, (physDt * steerSpeed).coerceAtMost(1f))
         val steerCurve = steerVisual * (0.62f + 0.38f * abs(steerVisual))
 
+        // Authentic Ackermann front steering angles (inner wheel turns ~14% tighter than outer wheel!)
+        val baseSteerDeg = -steerVisual * 26.5f
+        steerAngleLeftDeg = if (baseSteerDeg > 0f) baseSteerDeg * 1.12f else baseSteerDeg * 0.90f
+        steerAngleRightDeg = if (baseSteerDeg < 0f) baseSteerDeg * 1.12f else baseSteerDeg * 0.90f
+
         val prevSpeed = speedMs
+        // Subtle gravity contribution on highland grades (reduced when stopped so bus holds cleanly!)
+        val gradeAccel = if (abs(speedMs) > 0.25f || rawThrottle > 0.02f) {
+            -sin(roadSlopeDeg * VecMath.DEG_TO_RAD) * 3.1f * (0.78f + busMassFactor * 0.20f)
+        } else 0f
+
         if (inBusAisle) {
-            // Keep bus smoothly parked while driver walks inside the aisle
-            speedMs *= (1f - dt * 5f)
+            speedMs *= (1f - physDt * 5f)
         } else if (gear == Gear.N) {
-            speedMs *= (1f - dt * 0.65f)
-        } else if (gear == Gear.R || (settings.autoGearbox && brake > 0.15f && speedMs <= 0.2f)) {
+            speedMs = (speedMs + gradeAccel * physDt) * (1f - physDt * 0.58f)
+        } else if (gear == Gear.R || (settings.autoGearbox && rawBrake > 0.15f && speedMs <= 0.2f)) {
             val revInput = if (settings.autoGearbox) brake else throttle
             if (revInput > 0.02f) {
-                speedMs = (speedMs - accelRate * 0.60f * revInput * dt).coerceAtLeast(-maxSpeedMs * 0.32f)
+                speedMs = (speedMs - accelRate * 0.60f * revInput * physDt).coerceAtLeast(-maxSpeedMs * 0.32f)
             } else {
-                speedMs = VecMath.lerp(speedMs, 0f, dt * 1.8f)
+                speedMs = VecMath.lerp(speedMs, 0f, physDt * 1.8f)
             }
             if (!settings.autoGearbox && brake > 0.02f) {
-                speedMs = VecMath.lerp(speedMs, 0f, dt * (effectiveBrakeRate / 3.8f))
+                speedMs = VecMath.lerp(speedMs, 0f, physDt * (effectiveBrakeRate / 3.8f))
             }
         } else {
             val ratioCap = if (settings.autoGearbox) 1f else gear.ratio.coerceAtLeast(0.25f)
             if (throttle > 0.02f && !doorOpen) {
-                speedMs += accelRate * roadGrip.coerceAtLeast(0.88f) * throttle * dt * (1.18f - abs(speedMs) / (maxSpeedMs * ratioCap + 4f)).coerceAtLeast(0.18f)
+                val torqueCurve = (1.18f - abs(speedMs) / (maxSpeedMs * ratioCap + 4f)).coerceAtLeast(0.18f)
+                speedMs += (accelRate * roadGrip.coerceAtLeast(0.88f) * throttle * torqueCurve + gradeAccel) * physDt
                 speedMs = speedMs.coerceAtMost(maxSpeedMs * ratioCap)
             } else if (throttle > 0.02f && doorOpen) {
-                speedMs = (speedMs + accelRate * 0.3f * throttle * dt).coerceAtMost(3.5f)
+                speedMs = (speedMs + accelRate * 0.3f * throttle * physDt).coerceAtMost(3.5f)
                 if (doorWarnCooldown <= 0f) {
                     doorWarnCooldown = 7f
                     showBanner("Cierra la puerta para acelerar a velocidad normal")
                 }
             } else {
-                speedMs *= (1f - dt * 0.48f)
+                speedMs = (speedMs + gradeAccel * physDt) * (1f - physDt * (0.44f / busMassFactor.coerceIn(0.85f, 1.35f)))
                 if (jakeBrakeOn && speedMs > 4.0f) {
                     // Authentic compression engine retarding on steep Guatemalan grades
-                    speedMs = (speedMs - 2.35f * dt).coerceAtLeast(0f)
+                    speedMs = (speedMs - 2.35f * physDt).coerceAtLeast(0f)
                 }
             }
             if (brake > 0.02f) {
-                if (prevSpeed > 6.5f && brake > 0.65f) audio.triggerAirBrake()
-                speedMs = (speedMs - effectiveBrakeRate * brake * dt).coerceAtLeast(0f)
+                if (prevSpeed > 6.5f && rawBrake > 0.65f) audio.triggerAirBrake()
+                speedMs = (speedMs - effectiveBrakeRate * brake * physDt).coerceAtLeast(0f)
             }
         }
 
-        val accelDelta = (speedMs - prevSpeed) / dt
-        val cobbleBouncePitch = if (cobbleVib > 0.04f) sin(trafficLightClock * 19f) * cobbleVib * 2.2f else 0f
-        val cobbleBounceRoll = if (cobbleVib > 0.04f) sin(trafficLightClock * 13f + 0.9f) * cobbleVib * 2.8f else 0f
-        bodyPitchDeg = VecMath.lerp(bodyPitchDeg, VecMath.clamp(-accelDelta * 0.32f + cobbleBouncePitch, -3.5f, 3.5f), dt * 6f)
-        val turnStrength = (speedMs / (maxSpeedMs * 0.55f + 4f)).coerceIn(-1f, 1f)
-        bodyRollDeg = VecMath.lerp(bodyRollDeg, steerCurve * turnStrength * 3.4f + cobbleBounceRoll, dt * 6f)
+        // Brake lights stay synced with pedal press, air-brake pressure fade, and active Jake Brake retarding
+        brakeLightsActive = rawBrake > 0.06f || brakeSmoothed > 0.08f || (jakeBrakeOn && speedMs > 4.0f && rawThrottle < 0.08f)
 
         // Smooth comfortable turning physics (easy at low speed, rock-steady on highways!)
         prevBusHeadingRad = busHeadingRad
+        val yawRateRadPerSec: Float
         if (abs(speedMs) > 0.12f) {
             val speedFactor = VecMath.clamp(abs(speedMs) / 5.5f, 0.30f, 1.0f)
             val highSpeedStability = VecMath.clamp(1.10f - abs(speedMs) / 42f, 0.52f, 1.0f)
             val dir = if (speedMs >= 0f) 1f else -1f
             val wetTurnScale = if (roadGrip < 0.9f) 0.94f else 1.0f
-            busHeadingRad = VecMath.wrapAngle(
-                busHeadingRad - steerCurve * (spec.turnRate * 1.18f) * speedFactor * highSpeedStability * wetTurnScale * dir * dt
-            )
+            yawRateRadPerSec = -steerCurve * (spec.turnRate * 1.18f) * speedFactor * highSpeedStability * wetTurnScale * dir
+            busHeadingRad = VecMath.wrapAngle(busHeadingRad + yawRateRadPerSec * physDt)
+        } else {
+            yawRateRadPerSec = 0f
         }
+
+        // Road surface micro-irregularities & cobblestone chatter
+        val absSpd = abs(speedMs)
+        roadBumpPhase += absSpd * physDt * 0.52f
+        val jointWave = sin(roadBumpPhase * 2.15f)
+        val bumpPulse = if (absSpd > 1.8f && jointWave > 0.96f) (jointWave - 0.96f) * 25f * roadSurfaceRoughness else 0f
+        val cobbleNoiseL = if (onCobblestone && absSpd > 1.4f) sin(trafficLightClock * 17.5f) * 0.5f + sin(trafficLightClock * 29f) * 0.5f else 0f
+        val cobbleNoiseR = if (onCobblestone && absSpd > 1.4f) sin(trafficLightClock * 18.2f + 1.4f) * 0.5f + cos(trafficLightClock * 27f) * 0.5f else 0f
+        val speedNorm = (absSpd / 16f).coerceIn(0f, 1.25f)
+
+        // Real 2nd-order damped spring-damper suspension (heave, pitch dive/squat, cornering roll!)
+        val accelMs2 = ((speedMs - prevSpeed) / physDt).coerceIn(-16f, 12f)
+        val latAccelG = (speedMs * -yawRateRadPerSec * 0.102f).coerceIn(-0.85f, 0.85f)
+
+        // Target body pose driven by real physics forces
+        val targetHeaveY = (bumpPulse * 0.032f + (cobbleNoiseL + cobbleNoiseR) * 0.012f * speedNorm +
+            kotlin.math.abs(accelMs2) * 0.0022f - if (brake > 0.25f && absSpd > 1.2f) 0.018f else 0f).coerceIn(-0.055f, 0.065f)
+        val heaveC = 2f * suspDampRatio * sqrt(suspHeaveK)
+        val heaveForce = (targetHeaveY - suspHeaveY) * suspHeaveK - suspHeaveVel * heaveC
+        suspHeaveVel += heaveForce * physDt
+        suspHeaveY = (suspHeaveY + suspHeaveVel * physDt).coerceIn(-0.075f, 0.085f)
+
+        val pitchBump = bumpPulse * 0.55f + (cobbleNoiseL + cobbleNoiseR) * 0.42f * speedNorm
+        val targetPitchDeg = ((-accelMs2 * 0.36f * busMassFactor.coerceIn(0.85f, 1.38f)) +
+            roadSlopeDeg * 0.22f + pitchBump).coerceIn(-4.2f, 3.8f)
+        val pitchC = 2f * suspDampRatio * sqrt(suspPitchK)
+        val pitchForce = (targetPitchDeg - bodyPitchDeg) * suspPitchK - bodyPitchVel * pitchC
+        bodyPitchVel += pitchForce * physDt
+        bodyPitchDeg = (bodyPitchDeg + bodyPitchVel * physDt).coerceIn(-4.8f, 4.4f)
+
+        val rollBump = (cobbleNoiseL - cobbleNoiseR) * 0.65f * speedNorm
+        val targetRollDeg = ((latAccelG * 4.8f * busMassFactor.coerceIn(0.85f, 1.45f)) + rollBump).coerceIn(-4.6f, 4.6f)
+        val rollC = 2f * (suspDampRatio - 0.04f) * sqrt(suspRollK)
+        val rollForce = (targetRollDeg - bodyRollDeg) * suspRollK - bodyRollVel * rollC
+        bodyRollVel += rollForce * physDt
+        bodyRollDeg = (bodyRollDeg + bodyRollVel * physDt).coerceIn(-5.2f, 5.2f)
+
+        // Independent per-wheel vertical articulation (keeps tires glued smoothly on road bumps!)
+        val jounceBase = -suspHeaveY * 0.85f
+        val pitchWheelOff = sin(bodyPitchDeg * VecMath.DEG_TO_RAD) * (spec.length * 0.26f)
+        val rollWheelOff = sin(bodyRollDeg * VecMath.DEG_TO_RAD) * (spec.width * 0.36f)
+        val microL = (cobbleNoiseL * 0.016f + bumpPulse * 0.012f) * speedNorm
+        val microR = (cobbleNoiseR * 0.016f + bumpPulse * 0.012f) * speedNorm
+        wheelJounceFrontL = (jounceBase + pitchWheelOff - rollWheelOff + microL).coerceIn(-0.07f, 0.07f)
+        wheelJounceFrontR = (jounceBase + pitchWheelOff + rollWheelOff + microR).coerceIn(-0.07f, 0.07f)
+        wheelJounceRearL = (jounceBase - pitchWheelOff - rollWheelOff - microR * 0.65f).coerceIn(-0.07f, 0.07f)
+        wheelJounceRearR = (jounceBase - pitchWheelOff + rollWheelOff - microL * 0.65f).coerceIn(-0.07f, 0.07f)
+
+        // Subtle damped chase-camera longitudinal lag (gives real heavy-coach momentum feel, zero dizziness!)
+        val targetCamLag = (accelMs2 * 0.085f).coerceIn(-0.75f, 0.95f)
+        camLagOffset = VecMath.lerp(camLagOffset, targetCamLag, (physDt * 3.8f).coerceAtMost(1f))
 
         // Real-coach automatic turn-signal cancellation after completing a turn
         val headingDelta = VecMath.wrapAngle(busHeadingRad - prevBusHeadingRad)
@@ -1115,9 +1436,11 @@ class SimWorldSimulation(
             signalTurnAccum = 0f
         }
 
-        // Subtle tactile vibration when rolling fast across Antigua's historic cobblestone streets
-        if (abs(speedMs) > 2.5f && busX in -232f..-138f && busZ in -88f..18f) {
-            cobbleVib = VecMath.clamp((abs(speedMs) / 14f) * 0.22f, 0f, 0.22f)
+        // Tactile audio/chassis vibration scaled by real surface roughness & speed
+        if (onCobblestone && absSpd > 1.8f) {
+            cobbleVib = VecMath.clamp((absSpd / 13f) * 0.26f, 0f, 0.26f)
+        } else if (bumpPulse > 0.25f) {
+            cobbleVib = maxOf(cobbleVib, (bumpPulse * 0.14f).coerceAtMost(0.18f))
         }
 
         val dx = sin(busHeadingRad) * speedMs * dt
@@ -1152,13 +1475,16 @@ class SimWorldSimulation(
             val vFwdX = sin(v.headingRad)
             val vFwdZ = cos(v.headingRad)
             val vRad = when (v.kind) {
-                TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 1.48f
-                TrafficKind.MICROBUS, TrafficKind.AMBULANCE -> 1.32f
+                TrafficKind.MOTORCYCLE -> 0.65f
+                TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK, TrafficKind.URBAN_BUS, TrafficKind.COACH_BUS -> 1.48f
+                TrafficKind.MICROBUS, TrafficKind.AMBULANCE, TrafficKind.COMMERCIAL_VAN -> 1.32f
                 else -> 1.15f
             }
             val vOff = when (v.kind) {
+                TrafficKind.MOTORCYCLE -> 0.72f
+                TrafficKind.URBAN_BUS, TrafficKind.COACH_BUS -> 3.0f
                 TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 2.15f
-                TrafficKind.MICROBUS, TrafficKind.AMBULANCE -> 1.55f
+                TrafficKind.MICROBUS, TrafficKind.AMBULANCE, TrafficKind.COMMERCIAL_VAN -> 1.55f
                 else -> 1.15f
             }
             // Quick broadphase reject
@@ -1239,7 +1565,12 @@ class SimWorldSimulation(
             }
         }
 
-        wheelSpinRad += (speedMs / 0.52f) * dt
+        val wheelRadiusM = when (spec.bodyStyle) {
+            "MINIBUS", "MICRO" -> 0.42f
+            "DOUBLE_DECK", "PULLMAN" -> 0.54f
+            else -> 0.51f
+        }
+        wheelSpinRad += (speedMs / wheelRadiusM) * dt
         val distMeters = abs(speedMs) * dt
         if (distMeters > 0.001f) {
             val fuelUsed = (distMeters / 1000f) * spec.fuelBurnPerKm / spec.fuelTankL * 14f
@@ -1567,23 +1898,59 @@ class SimWorldSimulation(
 
         if (unloadBurstTimer > 0f) {
             unloadBurstTimer += dt
-            if (unloadSpawnedCount < unloadTargetCount && unloadBurstTimer >= 0.55f) {
+            if (unloadSpawnedCount < unloadTargetCount && unloadBurstTimer >= 0.72f) {
                 unloadBurstTimer = 0.01f
+                val spec = activeBusSpec
+                val len = spec?.length ?: 11.2f
+                val wid = spec?.width ?: 2.55f
+                val seatY = when (spec?.bodyStyle) {
+                    "MICRO" -> 1.12f
+                    "DOUBLE_DECK" -> 1.32f
+                    else -> 1.38f
+                }
+                val startZ = len * 0.18f
+                val rowStep = (len * 0.56f / 7f).coerceIn(0.82f, 1.25f)
+                val sideX = (wid * 0.28f).coerceAtMost(0.76f)
+                val sIdx = unloadSpawnedCount % 10
+                val sRow = sIdx / 2
+                val isLeft = (sIdx % 2 == 0)
+                val slx = if (isLeft) sideX else -sideX
+                val slz = startZ - sRow * rowStep
                 val (dx, dz) = busDoorWorldPos(0.95f)
                 val (outX, outZ) = busDoorWorldPos(4.0f)
+                val exitDemo = when (unloadSpawnedCount % 4) {
+                    1 -> HumanDemographic.CHILD
+                    2 -> HumanDemographic.SENIOR
+                    3 -> HumanDemographic.YOUTH
+                    else -> HumanDemographic.ADULT
+                }
                 boardingPassengers += PassengerActor(
                     x = dx,
                     y = 0.42f,
                     z = dz,
                     headingRad = VecMath.headingFromDelta(outX - dx, outZ - dz),
                     walkPhase = 0f,
-                    speed = 1.55f,
-                    variant = (unloadSpawnedCount * 2) % 7,
-                    stage = PassengerStage.DISEMBARKING,
+                    speed = 0f,
+                    variant = when (unloadSpawnedCount % 6) {
+                        0 -> 1; 1 -> 14; 2 -> 12; 3 -> 0; 4 -> 5; else -> 13
+                    },
+                    stage = PassengerStage.STANDING_UP,
                     stageTimer = 0f,
                     exitTargetX = unloadOriginX + (unloadSpawnedCount % 3) * 1.8f,
                     exitTargetZ = unloadOriginZ + (unloadSpawnedCount / 3) * 1.8f,
-                    maxWalkSpeed = 1.85f + (unloadSpawnedCount % 2) * 0.25f
+                    maxWalkSpeed = if (exitDemo == HumanDemographic.SENIOR) 1.25f else 1.85f,
+                    demographic = exitDemo,
+                    garmentTintIdx = (unloadSpawnedCount * 3 + 2) % 8,
+                    scaleFactor = if (exitDemo == HumanDemographic.SENIOR) 0.96f else 1.0f,
+                    seatIndex = sIdx,
+                    seatLocalX = slx,
+                    seatLocalZ = slz,
+                    seatY = seatY,
+                    localX = slx,
+                    localZ = slz,
+                    localRotYDeg = 0f,
+                    sitBlend = 1f,
+                    expression = FacialExpression.FRIENDLY
                 )
                 unloadSpawnedCount++
                 audio.triggerChime()
@@ -1593,21 +1960,62 @@ class SimWorldSimulation(
         }
 
         if (boardingPassengers.isNotEmpty()) {
+            val spec = activeBusSpec
+            val len = spec?.length ?: 11.2f
+            val wid = spec?.width ?: 2.55f
+            val seatY = when (spec?.bodyStyle) {
+                "MICRO" -> 1.12f
+                "DOUBLE_DECK" -> 1.32f
+                else -> 1.38f
+            }
+            val startZ = len * 0.18f
+            val rowStep = (len * 0.56f / 7f).coerceIn(0.82f, 1.25f)
+            val sideX = (wid * 0.28f).coerceAtMost(0.76f)
             val (doorApronX, doorApronZ) = busDoorWorldPos(2.75f)
             val (doorStepX, doorStepZ) = busDoorWorldPos(1.55f)
             val (doorInX, doorInZ) = busDoorWorldPos(0.45f)
             val allowBoard = doorOpen && abs(speedMs) < 3.5f
 
             val waiting = boardingPassengers.filter { it.stage == PassengerStage.WAITING_AT_STOP }
-            val activeBoarders = boardingPassengers.count {
+            val activeDoorBoarders = boardingPassengers.count {
                 it.stage == PassengerStage.WALKING_TO_DOOR || it.stage == PassengerStage.CLIMBING_IN
             }
 
-            if (allowBoard && activeBoarders < 1 && waiting.isNotEmpty()) {
+            if (allowBoard && activeDoorBoarders < 1 && waiting.isNotEmpty()) {
                 val nextP = waiting.minByOrNull { it.queueIndex }
                 if (nextP != null) {
                     nextP.stage = PassengerStage.WALKING_TO_DOOR
                     nextP.stageTimer = 0f
+                    nextP.isWaving = false
+                }
+            }
+
+            // Advance waiting passengers gently forward into an orderly queue as people board!
+            val sortedWaiting = waiting.sortedBy { it.queueIndex }
+            val shelterNear = world.busShelters.minByOrNull { VecMath.dist2D(busX, busZ, it.x, it.z) }
+            val qSideX = if (shelterNear != null && abs(shelterNear.rotYDeg) == 90f) 0f else 1f
+            val qSideZ = if (shelterNear != null && abs(shelterNear.rotYDeg) == 90f) 1f else 0f
+            for ((slotIdx, wp) in sortedWaiting.withIndex()) {
+                if (slotIdx > 0) {
+                    val prev = sortedWaiting[slotIdx - 1]
+                    val targetQx = prev.x + qSideX * 0.96f
+                    val targetQz = prev.z + qSideZ * 0.96f
+                    val qDist = VecMath.dist2D(wp.x, wp.z, targetQx, targetQz)
+                    if (qDist > 1.35f && world.roadClearance(targetQx, targetQz) >= 1.15f) {
+                        val moveSpd = (wp.maxWalkSpeed * 0.65f)
+                        wp.x = VecMath.lerp(wp.x, targetQx, (dt * 1.4f).coerceAtMost(1f))
+                        wp.z = VecMath.lerp(wp.z, targetQz, (dt * 1.4f).coerceAtMost(1f))
+                        wp.speed = VecMath.lerp(wp.speed, moveSpd, dt * 5f)
+                        wp.walkPhase += dt * wp.speed * 3.8f
+                    }
+                }
+            }
+
+            // Track seats currently claimed by walking/sitting-down passengers
+            val claimedSeats = HashSet<Int>()
+            for (bp in boardingPassengers) {
+                if (bp.seatIndex >= 0 && (bp.stage == PassengerStage.WALKING_TO_SEAT || bp.stage == PassengerStage.SITTING_DOWN || bp.stage == PassengerStage.BOARDED)) {
+                    claimedSeats += bp.seatIndex
                 }
             }
 
@@ -1617,9 +2025,17 @@ class SimWorldSimulation(
                 val p = iter.next()
                 when (p.stage) {
                     PassengerStage.WAITING_AT_STOP -> {
-                        if (VecMath.dist2D(p.x, p.z, busX, busZ) < 32f) {
+                        val distToBus = VecMath.dist2D(p.x, p.z, busX, busZ)
+                        if (distToBus < 34f) {
                             val face = VecMath.headingFromDelta(doorApronX - p.x, doorApronZ - p.z)
                             p.headingRad = VecMath.moveAngleToward(p.headingRad, face, dt * 3.5f)
+                            val relLook = VecMath.wrapAngle(face - p.headingRad) * VecMath.RAD_TO_DEG
+                            p.lookYawDeg = VecMath.lerp(p.lookYawDeg, relLook.coerceIn(-40f, 40f), dt * 5f)
+                            p.isWaving = distToBus in 5.5f..28f && (p.queueIndex == 0 || (p.demographic == HumanDemographic.YOUTH && p.queueIndex <= 2))
+                            p.expression = if (distToBus < 14f) FacialExpression.FRIENDLY else FacialExpression.NEUTRAL
+                        } else {
+                            p.lookYawDeg = VecMath.lerp(p.lookYawDeg, 0f, dt * 4f)
+                            p.isWaving = false
                         }
                         p.speed = VecMath.lerp(p.speed, 0f, dt * 8f)
                         p.y = VecMath.lerp(p.y, 0.02f, dt * 8f)
@@ -1643,17 +2059,17 @@ class SimWorldSimulation(
                                 p.x += (dx / dist) * p.speed * dt
                                 p.z += (dz / dist) * p.speed * dt
                                 p.walkPhase += dt * p.speed * 3.85f
+                                p.expression = FacialExpression.FRIENDLY
                             }
                         }
                     }
                     PassengerStage.CLIMBING_IN -> {
                         p.stageTimer += dt
-                        val t = (p.stageTimer / 0.95f).coerceIn(0f, 1f)
+                        val t = (p.stageTimer / 0.85f).coerceIn(0f, 1f)
                         val goalX = if (t < 0.45f) doorStepX else doorInX
                         val goalZ = if (t < 0.45f) doorStepZ else doorInZ
                         p.x = VecMath.lerp(p.x, goalX, dt * 5.2f)
                         p.z = VecMath.lerp(p.z, goalZ, dt * 5.2f)
-                        // Realistic step-up onto bus stairs (0.02m curb -> 0.42m first step -> 0.76m cabin floor)
                         p.y = when {
                             t < 0.35f -> VecMath.lerp(0.02f, 0.38f, t / 0.35f)
                             else -> VecMath.lerp(0.38f, 0.78f, (t - 0.35f) / 0.65f)
@@ -1663,15 +2079,88 @@ class SimWorldSimulation(
                         p.speed = 1.15f
                         p.walkPhase += dt * 4.5f
                         if (t >= 1f) {
+                            // Find the first free available seat inside the bus!
+                            var freeSeat = (seatedPassengersCount % 14)
+                            for (si in 0 until 14) {
+                                if (si !in claimedSeats && si >= seatedPassengersCount % 14) {
+                                    freeSeat = si; break
+                                }
+                            }
+                            while (freeSeat in claimedSeats && claimedSeats.size < 14) {
+                                freeSeat = (freeSeat + 1) % 14
+                            }
+                            claimedSeats += freeSeat
+                            val row = freeSeat / 2
+                            val isLeft = (freeSeat % 2 == 0)
+                            p.seatIndex = freeSeat
+                            p.seatLocalX = if (isLeft) sideX else -sideX
+                            p.seatLocalZ = startZ - row * rowStep
+                            p.seatY = seatY
+                            p.localX = 0f
+                            p.localZ = len * 0.28f
+                            p.localRotYDeg = 180f
+                            p.sitBlend = 0f
+                            p.stage = PassengerStage.WALKING_TO_SEAT
+                            p.stageTimer = 0f
+                            audio.triggerChime()
+                        }
+                    }
+                    PassengerStage.WALKING_TO_SEAT -> {
+                        p.stageTimer += dt
+                        val dz = p.seatLocalZ - p.localZ
+                        val walkSpd = if (p.demographic == HumanDemographic.SENIOR) 1.25f else 1.65f
+                        if (abs(dz) > 0.14f) {
+                            val step = (if (dz < 0f) -1f else 1f) * walkSpd * dt
+                            p.localZ += if (abs(step) > abs(dz)) dz else step
+                            p.localX = VecMath.lerp(p.localX, 0f, dt * 7f)
+                            p.localRotYDeg = if (dz < 0f) 180f else 0f
+                            p.speed = walkSpd
+                            p.walkPhase += dt * walkSpd * 3.85f
+                        } else {
+                            p.localZ = p.seatLocalZ
+                            val dx = p.seatLocalX - p.localX
+                            if (abs(dx) > 0.06f) {
+                                p.localX += (if (dx > 0f) 1f else -1f) * minOf(abs(dx), 1.3f * dt)
+                                p.localRotYDeg = if (dx > 0f) 90f else -90f
+                                p.speed = 1.1f
+                                p.walkPhase += dt * 3.6f
+                            } else {
+                                p.localX = p.seatLocalX
+                                p.stage = PassengerStage.SITTING_DOWN
+                                p.stageTimer = 0f
+                            }
+                        }
+                    }
+                    PassengerStage.SITTING_DOWN -> {
+                        p.stageTimer += dt
+                        val t = (p.stageTimer / 0.72f).coerceIn(0f, 1f)
+                        p.sitBlend = t
+                        p.localRotYDeg = VecMath.lerp(p.localRotYDeg, 0f, (dt * 7.5f).coerceAtMost(1f))
+                        p.speed = 0f
+                        if (t >= 1f) {
+                            p.sitBlend = 1f
+                            p.localRotYDeg = 0f
                             p.stage = PassengerStage.BOARDED
                             boardedNow++
                             val maxSeats = activeBusSpec?.seats ?: 24
                             seatedPassengersCount = (seatedPassengersCount + 1).coerceAtMost(maxSeats)
                             uncollectedFares = (uncollectedFares + 1).coerceAtMost(48)
-                            audio.triggerChime()
                         }
                     }
                     PassengerStage.BOARDED -> Unit
+                    PassengerStage.STANDING_UP -> {
+                        p.stageTimer += dt
+                        val t = (p.stageTimer / 0.60f).coerceIn(0f, 1f)
+                        p.sitBlend = 1f - t
+                        p.localRotYDeg = VecMath.lerp(p.localRotYDeg, if (p.seatLocalX > 0f) -90f else 90f, (dt * 6.5f).coerceAtMost(1f))
+                        if (t >= 1f) {
+                            p.sitBlend = 0f
+                            val (dx, dz) = busDoorWorldPos(0.95f)
+                            p.x = dx; p.z = dz; p.y = 0.42f
+                            p.stage = PassengerStage.DISEMBARKING
+                            p.stageTimer = 0f
+                        }
+                    }
                     PassengerStage.DISEMBARKING -> {
                         p.stageTimer += dt
                         val t = (p.stageTimer / 0.55f).coerceIn(0f, 1f)
@@ -1697,8 +2186,10 @@ class SimWorldSimulation(
                             val th = VecMath.headingFromDelta(dx, dz)
                             p.headingRad = VecMath.moveAngleToward(p.headingRad, th, dt * 4.5f)
                             p.speed = VecMath.lerp(p.speed, p.maxWalkSpeed, dt * 5f)
-                            p.x += (dx / dist) * p.speed * dt
-                            p.z += (dz / dist) * p.speed * dt
+                            val cx = p.x + (dx / dist) * p.speed * dt
+                            val cz = p.z + (dz / dist) * p.speed * dt
+                            val col = world.resolveCircleCollision(cx, cz, 0.40f, includeProps = true)
+                            p.x = col[0]; p.z = col[1]
                             p.walkPhase += dt * p.speed * 3.85f
                         }
                     }
@@ -1739,43 +2230,77 @@ class SimWorldSimulation(
 
     private fun stepTraffic(dt: Float) {
         val nTraffic = traffic.size
+        val stepDt = dt.coerceIn(0.001f, 0.045f)
+        val weatherFactor = when (weather) {
+            WeatherType.STORM -> 0.62f
+            WeatherType.FOG -> 0.66f
+            WeatherType.RAIN -> 0.78f
+            else -> 1.0f
+        }
+
         for (i in 0 until nTraffic) {
             val v = traffic[i]
             if (v.crashed) {
-                v.speed = VecMath.lerp(v.speed, 0f, dt * 5.5f)
+                v.speed = VecMath.lerp(v.speed, 0f, stepDt * 5.5f)
+                v.brakeLightOn = true
+                v.turnSignalLeft = signalBlinkOn
+                v.turnSignalRight = signalBlinkOn
                 continue
             }
+
+            if (v.hornCooldown > 0f) v.hornCooldown -= stepDt
+            if (v.laneChangeCooldown > 0f) v.laneChangeCooldown -= stepDt
+            if (v.busStopCooldown > 0f) v.busStopCooldown -= stepDt
+            if (v.stopSignCooldown > 0f) v.stopSignCooldown -= stepDt
+
             val loop = world.trafficLoops[v.loopIndex]
             val target = loop[v.waypointIndex]
-            val dx = target.x - v.x
-            val dz = target.z - v.z
-            val dist = sqrt(dx * dx + dz * dz)
-            if (dist < 4.2f) {
+            val dxRaw = target.x - v.x
+            val dzRaw = target.z - v.z
+            val dist = sqrt(dxRaw * dxRaw + dzRaw * dzRaw)
+            if (dist < (if (v.kind == TrafficKind.URBAN_BUS || v.kind == TrafficKind.COACH_BUS) 5.2f else 4.2f)) {
                 v.waypointIndex = (v.waypointIndex + 1) % loop.size
             }
-            val desiredHeading = VecMath.headingFromDelta(dx, dz)
-            val turnErr = abs(VecMath.wrapAngle(desiredHeading - v.headingRad))
-            // Fast crisp heading follow keeps every car strictly inside its asphalt lane!
-            v.headingRad = VecMath.moveAngleToward(v.headingRad, desiredHeading, dt * 5.2f)
+
+            // Smooth lateral offset relative to path right vector (enables clean overtaking & bus curb pull-ins)
+            val baseHeading = VecMath.headingFromDelta(dxRaw, dzRaw)
+            val rightX = -cos(baseHeading)
+            val rightZ = sin(baseHeading)
+            v.laneOffset = VecMath.lerp(v.laneOffset, v.targetLaneOffset, (stepDt * 2.2f).coerceAtMost(1f))
+            val adjTargetX = target.x + rightX * v.laneOffset
+            val adjTargetZ = target.z + rightZ * v.laneOffset
+            val desiredHeading = VecMath.headingFromDelta(adjTargetX - v.x, adjTargetZ - v.z)
+            val prevHeading = v.headingRad
+            val turnErr = VecMath.wrapAngle(desiredHeading - v.headingRad)
+            val absTurnErr = abs(turnErr)
+
+            // Turn rate scales realistically with vehicle weight & size (motorcycles agile, buses/trucks wider)
+            val turnRate = (5.4f / (0.65f + v.weightClass * 0.30f)).coerceIn(2.6f, 6.2f)
+            v.headingRad = VecMath.moveAngleToward(v.headingRad, desiredHeading, stepDt * turnRate)
+            val yawRate = VecMath.wrapAngle(v.headingRad - prevHeading) / stepDt
 
             val fwdX = sin(v.headingRad)
             val fwdZ = cos(v.headingRad)
             var mustStop = false
-            val weatherFactor = when (weather) {
-                WeatherType.STORM -> 0.62f
-                WeatherType.FOG -> 0.66f
-                WeatherType.RAIN -> 0.78f
-                else -> 1.0f
-            }
-            var slowLimit = v.maxSpeed * weatherFactor * if (turnErr > 0.45f) 0.52f else if (turnErr > 0.22f) 0.78f else 1.0f
+            var stoppedAtSignalOrCrosswalk = false
+            val onCobble = v.x in -232f..-138f && v.z in -88f..18f
+            val cornerFactor = if (absTurnErr > 0.45f) 0.50f else if (absTurnErr > 0.22f) 0.76f else 1.0f
+            val cobbleFactor = if (onCobble) 0.78f else 1.0f
+            var slowLimit = v.maxSpeed * weatherFactor * cornerFactor * cobbleFactor
 
-            // 1. Stop for RED traffic signals right before the crosswalk stop line
+            // Turn signals anticipate upcoming intersection turns or active lane shifts
+            val laneShiftDelta = v.targetLaneOffset - v.laneOffset
+            v.turnSignalLeft = (turnErr > 0.20f) || (laneShiftDelta < -0.22f)
+            v.turnSignalRight = (turnErr < -0.20f) || (laneShiftDelta > 0.22f) || (v.busStopTimer > 0f)
+
+            // 1. Respect RED traffic signals right before the crosswalk stop line
             val isMostlyNS = abs(fwdZ) >= abs(fwdX)
             for (sig in world.trafficSignals) {
                 val sdx = sig.x - v.x
                 val sdz = sig.z - v.z
+                if (abs(sdx) > 19f || abs(sdz) > 19f) continue
                 val sDist = sqrt(sdx * sdx + sdz * sdz)
-                if (sDist in 8.0f..17.5f) {
+                if (sDist in 8.0f..17.8f) {
                     val ahead = sdx * fwdX + sdz * fwdZ
                     val lateral = abs(sdx * -fwdZ + sdz * fwdX)
                     if (ahead > 7.5f && lateral < 6.2f) {
@@ -1783,106 +2308,266 @@ class SimWorldSimulation(
                         val isGreen = if (isMostlyNS) phase == TrafficLightPhase.NS_GREEN else phase == TrafficLightPhase.EW_GREEN
                         if (!isGreen) {
                             mustStop = true
+                            stoppedAtSignalOrCrosswalk = true
                             break
                         }
                     }
                 }
             }
 
-            // 2. Yield politely to ANY pedestrian crossing or injured on the road!
+            // 2. Respect STOP & SPEED_LIMIT traffic signs cleanly
+            if (!mustStop && v.stopSignPause > 0f) {
+                v.stopSignPause -= stepDt
+                mustStop = true
+            } else if (!mustStop && v.stopSignCooldown <= 0f) {
+                for (sgn in world.signs) {
+                    val sdx = sgn.x - v.x
+                    val sdz = sgn.z - v.z
+                    if (abs(sdx) > 16f || abs(sdz) > 16f) continue
+                    val ahead = sdx * fwdX + sdz * fwdZ
+                    val lateral = abs(sdx * -fwdZ + sdz * fwdX)
+                    if (ahead in 4.0f..12.5f && lateral < 6.5f) {
+                        if (sgn.kind == SignKind.STOP && v.kind != TrafficKind.POLICE && v.kind != TrafficKind.AMBULANCE && v.kind != TrafficKind.FIRE_TRUCK) {
+                            v.stopSignPause = 1.4f
+                            v.stopSignCooldown = 14f
+                            mustStop = true
+                            break
+                        } else if (sgn.kind == SignKind.SPEED_LIMIT) {
+                            slowLimit = minOf(slowLimit, 9.2f)
+                        }
+                    }
+                }
+            }
+
+            // 3. AI Urban & Extraurbano Buses pull over smoothly and pause at real bus shelters!
+            val isAiBus = v.kind == TrafficKind.URBAN_BUS || v.kind == TrafficKind.COACH_BUS
+            if (!mustStop && isAiBus) {
+                if (v.busStopTimer > 0f) {
+                    v.busStopTimer -= stepDt
+                    mustStop = true
+                    stoppedAtSignalOrCrosswalk = true
+                    v.targetLaneOffset = 1.15f
+                    if (v.busStopTimer <= 0f) {
+                        v.targetLaneOffset = 0f
+                        v.busStopCooldown = 26f
+                    }
+                } else if (v.busStopCooldown <= 0f) {
+                    for (sh in world.busShelters) {
+                        val bdx = sh.x - v.x
+                        val bdz = sh.z - v.z
+                        if (abs(bdx) > 18f || abs(bdz) > 18f) continue
+                        val ahead = bdx * fwdX + bdz * fwdZ
+                        val lateral = abs(bdx * -fwdZ + bdz * fwdX)
+                        if (ahead in 0.5f..8.5f && lateral < 6.5f) {
+                            v.busStopTimer = 3.2f
+                            v.targetLaneOffset = 1.15f
+                            mustStop = true
+                            stoppedAtSignalOrCrosswalk = true
+                            break
+                        }
+                    }
+                }
+            }
+
+            // 4. Yield politely to ANY pedestrian crossing or injured on the road
             if (!mustStop) {
                 for (p in pedestrians) {
                     if (p.walkState != PedestrianWalkState.CROSSING && p.walkState != PedestrianWalkState.INJURED) continue
                     val pdx = p.x - v.x
                     val pdz = p.z - v.z
+                    if (abs(pdx) > 17f || abs(pdz) > 17f) continue
                     val ahead = pdx * fwdX + pdz * fwdZ
                     val lateral = abs(pdx * -fwdZ + pdz * fwdX)
                     if (ahead in 1.0f..16.0f && lateral < 5.2f) {
                         mustStop = true
+                        stoppedAtSignalOrCrosswalk = true
                         break
                     }
                 }
             }
 
-            // 3. Yield to active accident scenes
+            // 5. Yield to active accident scenes
             if (!mustStop) {
                 for (acc in activeAccidents) {
                     if (VecMath.dist2D(v.x, v.z, acc.x, acc.z) < 16f) {
                         mustStop = true
+                        stoppedAtSignalOrCrosswalk = true
                         break
                     }
                 }
             }
 
-            // 4. Yield to player's bus when bus is ahead in path
+            // 6. Yield to player's bus when ahead (+ polite short horn if player stalls on green!)
+            var blockedByPlayerBus = false
             if (!mustStop) {
                 val bdx = busX - v.x
                 val bdz = busZ - v.z
-                val ahead = bdx * fwdX + bdz * fwdZ
-                val lateral = abs(bdx * -fwdZ + bdz * fwdX)
-                if (ahead in 0.5f..14.5f && lateral < 4.4f) {
-                    mustStop = true
+                if (abs(bdx) < 18f && abs(bdz) < 18f) {
+                    val ahead = bdx * fwdX + bdz * fwdZ
+                    val lateral = abs(bdx * -fwdZ + bdz * fwdX)
+                    val safeGap = if (isAiBus || v.kind == TrafficKind.TRUCK) 16.5f else 14.0f
+                    if (ahead in 0.5f..safeGap && lateral < 4.3f) {
+                        mustStop = true
+                        blockedByPlayerBus = true
+                    }
                 }
             }
 
-            // 4b. Yield politely when the player is walking on foot near the lane
+            // 6b. Yield politely when the player is walking on foot near the lane
             if (!mustStop && playerMode == PlayerMode.ON_FOOT) {
                 val pdx = playerX - v.x
                 val pdz = playerZ - v.z
-                val ahead = pdx * fwdX + pdz * fwdZ
-                val lateral = abs(pdx * -fwdZ + pdz * fwdX)
-                if (ahead in 0.5f..15.0f && lateral < 4.6f) {
-                    mustStop = true
+                if (abs(pdx) < 16f && abs(pdz) < 16f) {
+                    val ahead = pdx * fwdX + pdz * fwdZ
+                    val lateral = abs(pdx * -fwdZ + pdz * fwdX)
+                    if (ahead in 0.5f..15.0f && lateral < 4.6f) {
+                        mustStop = true
+                        stoppedAtSignalOrCrosswalk = true
+                    }
                 }
             }
 
-            // 5. Keep realistic car-to-car following distance (no overlapping pileups!)
+            // 7. Car-to-car following distance & safe passing lane-shift for lighter vehicles
+            var wantsPassLeft = false
+            val baseStopDist = when (v.kind) {
+                TrafficKind.MOTORCYCLE -> 6.8f
+                TrafficKind.URBAN_BUS, TrafficKind.COACH_BUS, TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 11.4f
+                else -> 8.8f
+            }
             if (!mustStop) {
                 for (j in 0 until nTraffic) {
                     if (i == j) continue
                     val other = traffic[j]
                     val odx = other.x - v.x
                     val odz = other.z - v.z
+                    if (abs(odx) > 16f || abs(odz) > 16f) continue
                     val ahead = odx * fwdX + odz * fwdZ
-                    if (ahead in 0.5f..12.5f) {
+                    if (ahead in 0.5f..14.8f) {
                         val lateral = abs(odx * -fwdZ + odz * fwdX)
                         if (lateral < 3.0f) {
-                            if (ahead < 8.5f) mustStop = true else slowLimit = minOf(slowLimit, other.speed * 0.9f)
+                            if (ahead < baseStopDist) {
+                                mustStop = true
+                            } else {
+                                slowLimit = minOf(slowLimit, other.speed * 0.92f)
+                            }
+                            // Light agile vehicles consider a clean lane pass around slower stopped vehicles
+                            if (v.laneChangeCooldown <= 0f && !isAiBus && v.kind != TrafficKind.TRUCK && v.kind != TrafficKind.FIRE_TRUCK && other.speed < v.maxSpeed * 0.45f) {
+                                wantsPassLeft = true
+                            }
                         }
                     }
                 }
             }
+            if (wantsPassLeft && v.targetLaneOffset > -1.0f) {
+                // Verify left passing lane is clear of nearby vehicles and the player bus
+                val passCheckX = v.x - rightX * 2.4f + fwdX * 5.0f
+                val passCheckZ = v.z - rightZ * 2.4f + fwdZ * 5.0f
+                var laneClear = VecMath.dist2D(passCheckX, passCheckZ, busX, busZ) > 6.5f
+                if (laneClear) {
+                    for (j in 0 until nTraffic) {
+                        if (i == j) continue
+                        if (VecMath.dist2D(passCheckX, passCheckZ, traffic[j].x, traffic[j].z) < 6.0f) {
+                            laneClear = false; break
+                        }
+                    }
+                }
+                if (laneClear) {
+                    v.targetLaneOffset = if (v.kind == TrafficKind.MOTORCYCLE) -1.55f else -2.15f
+                    v.laneChangeCooldown = 5.5f
+                    mustStop = false
+                }
+            } else if (v.laneChangeCooldown <= 0f && v.busStopTimer <= 0f && abs(v.targetLaneOffset) > 0.05f) {
+                v.targetLaneOffset = 0f
+                v.laneChangeCooldown = 4.0f
+            }
 
+            // Soft polite horn if player's bus blocks moving traffic for >4 seconds
+            if (blockedByPlayerBus && !stoppedAtSignalOrCrosswalk && abs(speedMs) < 0.8f) {
+                v.stopWaitTimer += stepDt
+                if (v.stopWaitTimer > 4.2f && v.hornCooldown <= 0f && isPlaying && VecMath.dist2D(v.x, v.z, busX, busZ) < 28f) {
+                    audio.triggerTrafficHorn()
+                    v.hornCooldown = 7.5f
+                    v.stopWaitTimer = 0f
+                }
+            } else {
+                v.stopWaitTimer = 0f
+            }
+
+            // Weight-aware longitudinal acceleration & progressive braking
+            val prevSpeed = v.speed
             val targetSpeed = if (mustStop) 0f else slowLimit
-            val accelLerp = if (mustStop) dt * 4.8f else dt * 2.4f
-            v.speed = VecMath.lerp(v.speed, targetSpeed, accelLerp)
+            val accelGain = (if (mustStop) 5.2f else 2.8f) / (0.65f + v.weightClass * 0.35f)
+            v.speed = VecMath.lerp(v.speed, targetSpeed, (stepDt * accelGain).coerceAtMost(1f))
             if (v.speed < 0.08f && mustStop) v.speed = 0f
-            val nextVx = v.x + fwdX * v.speed * dt
-            val nextVz = v.z + fwdZ * v.speed * dt
-            // Solid building/house collision so NO traffic car EVER drives through a house or building!
-            val vRes = world.resolveCircleCollision(nextVx, nextVz, 1.85f, includeProps = false)
+
+            val accelMs2 = (v.speed - prevSpeed) / stepDt
+            v.brakeLightOn = mustStop || accelMs2 < -1.1f || v.speed < 0.7f
+
+            // Synchronized wheel spin, front steering angle, suspension dive/squat & motorcycle lean!
+            val wheelRadius = when (v.kind) {
+                TrafficKind.MOTORCYCLE -> 0.32f
+                TrafficKind.URBAN_BUS, TrafficKind.COACH_BUS, TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 0.52f
+                else -> 0.36f
+            }
+            v.wheelSpinDeg = (v.wheelSpinDeg + (v.speed / wheelRadius) * VecMath.RAD_TO_DEG * stepDt) % 360f
+            v.wheelSteerDeg = VecMath.lerp(v.wheelSteerDeg, (-turnErr * VecMath.RAD_TO_DEG).coerceIn(-24f, 24f), stepDt * 8f)
+
+            val targetPitch = (-accelMs2 * (if (v.weightClass > 1.5f) 0.42f else 0.28f)).coerceIn(-3.6f, 3.2f)
+            v.pitchDeg = VecMath.lerp(v.pitchDeg, targetPitch, stepDt * 6.5f)
+            val targetRoll = if (v.kind == TrafficKind.MOTORCYCLE) {
+                (yawRate * v.speed * 2.2f).coerceIn(-26f, 26f) // Natural leaning rider in curves!
+            } else {
+                (yawRate * v.speed * 0.42f * v.weightClass.coerceAtMost(1.8f)).coerceIn(-4.2f, 4.2f)
+            }
+            v.rollDeg = VecMath.lerp(v.rollDeg, targetRoll, stepDt * 6.5f)
+            val targetHeave = if (onCobble && v.speed > 1.5f) {
+                sin(trafficLightClock * 16f + i * 1.7f) * 0.024f
+            } else {
+                sin(trafficLightClock * 5.2f + i * 0.9f) * (v.speed / 28f).coerceAtMost(1f) * 0.008f
+            }
+            v.suspHeaveY = VecMath.lerp(v.suspHeaveY, targetHeave, stepDt * 8f)
+
+            val nextVx = v.x + fwdX * v.speed * stepDt
+            val nextVz = v.z + fwdZ * v.speed * stepDt
+            val colRad = when (v.kind) {
+                TrafficKind.MOTORCYCLE -> 0.85f
+                TrafficKind.URBAN_BUS, TrafficKind.COACH_BUS, TrafficKind.TRUCK, TrafficKind.FIRE_TRUCK -> 2.15f
+                else -> 1.85f
+            }
+            // Solid building/house collision so NO traffic vehicle EVER drives through a building!
+            val vRes = world.resolveCircleCollision(nextVx, nextVz, colRad, includeProps = false)
             v.x = vRes[0]
             v.z = vRes[1]
             if (vRes[2] > 0.5f) v.speed *= 0.25f
         }
 
-        // Solid Traffic-vs-Traffic separation so AI vehicles never clip through each other
+        // Solid Traffic-vs-Traffic separation scaled by vehicle size so vehicles never clip
         for (i in 0 until nTraffic) {
             val a = traffic[i]
+            val aRad = when (a.kind) {
+                TrafficKind.MOTORCYCLE -> 0.95f
+                TrafficKind.URBAN_BUS, TrafficKind.COACH_BUS, TrafficKind.TRUCK -> 2.15f
+                else -> 1.65f
+            }
             for (j in i + 1 until nTraffic) {
                 val b = traffic[j]
                 val dx = a.x - b.x
                 val dz = a.z - b.z
-                if (abs(dx) > 4.2f || abs(dz) > 4.2f) continue
+                if (abs(dx) > 5.0f || abs(dz) > 5.0f) continue
+                val bRad = when (b.kind) {
+                    TrafficKind.MOTORCYCLE -> 0.95f
+                    TrafficKind.URBAN_BUS, TrafficKind.COACH_BUS, TrafficKind.TRUCK -> 2.15f
+                    else -> 1.65f
+                }
                 val dSq = dx * dx + dz * dz
-                val minSep = 3.2f
+                val minSep = aRad + bRad
                 if (dSq < minSep * minSep && dSq > 0.001f) {
                     val d = sqrt(dSq)
                     val overlap = (minSep - d) * 0.5f
                     val nx = dx / d
                     val nz = dz / d
-                    val aRes = world.resolveCircleCollision(a.x + nx * overlap, a.z + nz * overlap, 1.85f, includeProps = false)
-                    val bRes = world.resolveCircleCollision(b.x - nx * overlap, b.z - nz * overlap, 1.85f, includeProps = false)
+                    val aRes = world.resolveCircleCollision(a.x + nx * overlap, a.z + nz * overlap, aRad, includeProps = false)
+                    val bRes = world.resolveCircleCollision(b.x - nx * overlap, b.z - nz * overlap, bRad, includeProps = false)
                     a.x = aRes[0]; a.z = aRes[1]
                     b.x = bRes[0]; b.z = bRes[1]
                 }
@@ -1918,13 +2603,218 @@ class SimWorldSimulation(
             }
 
             if (p.crossCooldown > 0f) p.crossCooldown -= dt
+            if (p.buildingCooldown > 0f) p.buildingCooldown -= dt
+            if (p.stopCooldown > 0f) p.stopCooldown -= dt
+            if (p.talkCooldown > 0f) p.talkCooldown -= dt
 
-            // State: Crossing a zebra crosswalk across the road (ONLY started when light is RED for cars!)
+            // Distance-based AI throttling: still step far pedestrians cleanly at lower math cost
+            val pFocusDist = VecMath.dist2D(p.x, p.z, busX, busZ)
+            val isNear = pFocusDist < 95f
+
+            // State: INSIDE_BUILDING (shopping / café / terminal ticket errand)
+            if (p.walkState == PedestrianWalkState.INSIDE_BUILDING) {
+                p.isInsideHidden = true
+                p.currentSpeed = 0f
+                p.activityTimer -= dt
+                if (p.activityTimer <= 0f) {
+                    p.isInsideHidden = false
+                    p.x = p.doorX
+                    p.z = p.doorZ
+                    p.walkState = PedestrianWalkState.EXITING_BUILDING
+                    p.activityTimer = 0f
+                    p.buildingCooldown = 26f + pedRng.nextFloat() * 18f
+                    p.expression = FacialExpression.FRIENDLY
+                }
+                continue
+            }
+
+            // State: ENTERING_BUILDING (walking cleanly through a shop/market/terminal entrance!)
+            if (p.walkState == PedestrianWalkState.ENTERING_BUILDING) {
+                val dx = p.doorX - p.x
+                val dz = p.doorZ - p.z
+                val dist = sqrt(dx * dx + dz * dz)
+                if (dist < 0.72f) {
+                    p.walkState = PedestrianWalkState.INSIDE_BUILDING
+                    p.isInsideHidden = true
+                    p.activityTimer = 5.5f + pedRng.nextFloat() * 8.5f
+                    p.currentSpeed = 0f
+                } else {
+                    val th = VecMath.headingFromDelta(dx, dz)
+                    p.headingRad = VecMath.moveAngleToward(p.headingRad, th, dt * 5.2f)
+                    p.currentSpeed = VecMath.lerp(p.currentSpeed, p.cruiseSpeed * 0.85f, dt * 4.5f)
+                    p.x += (dx / dist) * p.currentSpeed * dt
+                    p.z += (dz / dist) * p.currentSpeed * dt
+                    p.walkPhase += dt * p.currentSpeed * 3.85f
+                }
+                continue
+            }
+
+            // State: EXITING_BUILDING (returning calmly from doorway back onto sidewalk / terminal!)
+            if (p.walkState == PedestrianWalkState.EXITING_BUILDING) {
+                val goalX = if (p.isTerminalWalker) p.terminalCenterX + (pedRng.nextFloat() - 0.5f) * 8f else {
+                    val sw = sidewalks.getOrNull(p.sidewalkIndex)
+                    if (sw != null) (sw.x1 + sw.x2) * 0.5f else p.homeX
+                }
+                val goalZ = if (p.isTerminalWalker) p.terminalCenterZ + (pedRng.nextFloat() - 0.5f) * 4f else {
+                    val sw = sidewalks.getOrNull(p.sidewalkIndex)
+                    if (sw != null) (sw.z1 + sw.z2) * 0.5f else p.homeZ
+                }
+                p.activityTimer += dt
+                val dx = goalX - p.x
+                val dz = goalZ - p.z
+                val dist = sqrt(dx * dx + dz * dz)
+                if (dist < 1.6f || p.activityTimer > 4.2f) {
+                    p.walkState = if (p.isTerminalWalker) PedestrianWalkState.TERMINAL_WALK else PedestrianWalkState.ON_SIDEWALK
+                    p.targetX = goalX; p.targetZ = goalZ
+                    p.expression = FacialExpression.NEUTRAL
+                } else {
+                    val th = VecMath.headingFromDelta(dx, dz)
+                    p.headingRad = VecMath.moveAngleToward(p.headingRad, th, dt * 4.8f)
+                    p.currentSpeed = VecMath.lerp(p.currentSpeed, p.cruiseSpeed * 0.82f, dt * 4f)
+                    val cx = p.x + (dx / dist) * p.currentSpeed * dt
+                    val cz = p.z + (dz / dist) * p.currentSpeed * dt
+                    if (world.roadClearance(cx, cz) >= 1.15f) {
+                        p.x = cx; p.z = cz
+                    } else {
+                        p.walkState = if (p.isTerminalWalker) PedestrianWalkState.TERMINAL_WALK else PedestrianWalkState.ON_SIDEWALK
+                    }
+                    p.walkPhase += dt * p.currentSpeed * 3.85f
+                }
+                continue
+            }
+
+            // State: CONVERSING (two pedestrians facing each other with expressive hand gestures & nods!)
+            if (p.walkState == PedestrianWalkState.CONVERSING) {
+                val partner = p.talkPartner
+                p.activityTimer -= dt
+                p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 8f)
+                p.expression = FacialExpression.TALKING
+                if (partner != null) {
+                    val face = VecMath.headingFromDelta(partner.x - p.x, partner.z - p.z)
+                    p.headingRad = VecMath.moveAngleToward(p.headingRad, face, dt * 5f)
+                    p.lookYawDeg = VecMath.lerp(p.lookYawDeg, 0f, dt * 5f)
+                }
+                if (p.activityTimer <= 0f || partner == null || partner.walkState != PedestrianWalkState.CONVERSING) {
+                    p.talkPartner = null
+                    p.talkCooldown = 22f + pedRng.nextFloat() * 14f
+                    p.expression = FacialExpression.NEUTRAL
+                    p.walkState = if (p.isTerminalWalker) PedestrianWalkState.TERMINAL_WALK else PedestrianWalkState.ON_SIDEWALK
+                }
+                continue
+            }
+
+            // State: WAITING_AT_STOP (paused naturally at a bus shelter glancing at & waving at incoming buses!)
+            if (p.walkState == PedestrianWalkState.WAITING_AT_STOP) {
+                p.activityTimer -= dt
+                p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 8f)
+                var incomingBusX = busX
+                var incomingBusZ = busZ
+                var incomingBusDist = pFocusDist
+                var hasIncomingAiBus = false
+                if (isNear) {
+                    for (tv in traffic) {
+                        if (tv.kind != TrafficKind.URBAN_BUS && tv.kind != TrafficKind.COACH_BUS) continue
+                        val td = VecMath.dist2D(p.x, p.z, tv.x, tv.z)
+                        if (td < incomingBusDist && td < 28f && abs(tv.speed) > 0.8f) {
+                            incomingBusDist = td
+                            incomingBusX = tv.x
+                            incomingBusZ = tv.z
+                            hasIncomingAiBus = true
+                        }
+                    }
+                }
+                val faceBus = VecMath.headingFromDelta(incomingBusX - p.x, incomingBusZ - p.z)
+                val relYaw = (VecMath.wrapAngle(faceBus - p.headingRad) * VecMath.RAD_TO_DEG).coerceIn(-48f, 48f)
+                p.lookYawDeg = VecMath.lerp(p.lookYawDeg, if (incomingBusDist < 38f) relYaw else 0f, dt * 4.5f)
+                p.isWaving = (incomingBusDist in 5.5f..26f) && (hasIncomingAiBus || abs(speedMs) > 0.5f)
+                p.expression = if (incomingBusDist < 20f) FacialExpression.FRIENDLY else FacialExpression.NEUTRAL
+                if (p.activityTimer <= 0f) {
+                    p.isWaving = false
+                    p.stopCooldown = 28f + pedRng.nextFloat() * 18f
+                    p.walkState = if (p.isTerminalWalker) PedestrianWalkState.TERMINAL_WALK else PedestrianWalkState.ON_SIDEWALK
+                }
+                continue
+            }
+
+            // State: TERMINAL_WALK (free roaming travelers inside terminal plazas, doorways & benches!)
+            if (p.walkState == PedestrianWalkState.TERMINAL_WALK) {
+                if (p.pauseTimer > 0f) {
+                    p.pauseTimer -= dt
+                    p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 6f)
+                    continue
+                }
+                val dx = p.targetX - p.x
+                val dz = p.targetZ - p.z
+                val dist = sqrt(dx * dx + dz * dz)
+                if (dist < 1.3f) {
+                    // Occasionally step right into the terminal doorway!
+                    if (isNear && p.buildingCooldown <= 0f && pedRng.nextInt(100) < 30) {
+                        val b = world.buildings.firstOrNull {
+                            it.explorable && VecMath.dist2D(p.x, p.z, it.x + it.doorOffsetX, it.z + it.doorOffsetZ) < 16f
+                        }
+                        if (b != null) {
+                            p.doorX = b.x + b.doorOffsetX
+                            p.doorZ = b.z + b.doorOffsetZ
+                            p.walkState = PedestrianWalkState.ENTERING_BUILDING
+                            continue
+                        }
+                    }
+                    p.pauseTimer = 1.2f + pedRng.nextFloat() * 2.8f
+                    p.targetX = p.terminalCenterX + (pedRng.nextFloat() - 0.5f) * 16f
+                    p.targetZ = p.terminalCenterZ + (pedRng.nextFloat() - 0.5f) * 5.0f
+                    continue
+                }
+                val th = VecMath.headingFromDelta(dx, dz)
+                p.headingRad = VecMath.moveAngleToward(p.headingRad, th, dt * 4.6f)
+                p.currentSpeed = VecMath.lerp(p.currentSpeed, p.cruiseSpeed, dt * 4f)
+                var nx = p.x + (dx / dist) * p.currentSpeed * dt
+                var nz = p.z + (dz / dist) * p.currentSpeed * dt
+                if (isNear) {
+                    val col = world.resolveCircleCollision(nx, nz, 0.42f, includeProps = true)
+                    nx = col[0]; nz = col[1]
+                }
+                if (p.terminalCenterX < 90f && world.roadClearance(nx, nz) < 1.2f) {
+                    p.targetX = p.terminalCenterX; p.targetZ = p.terminalCenterZ
+                } else {
+                    p.x = nx; p.z = nz
+                }
+                p.walkPhase += dt * p.currentSpeed * 3.85f
+                continue
+            }
+
+            // State: Crossing a zebra crosswalk across the road (hurries if light changes or traffic closes in!)
             if (p.walkState == PedestrianWalkState.CROSSING) {
                 val crossSpeed = (p.cruiseSpeed * 1.05f).coerceIn(1.7f, 2.6f)
                 val distTotal = VecMath.dist2D(p.crossStartX, p.crossStartZ, p.crossEndX, p.crossEndZ).coerceAtLeast(1f)
-                val hornAlert = controls.hornPressed && playerMode == PlayerMode.DRIVING && VecMath.dist2D(p.x, p.z, busX, busZ) < 22f
-                val effectiveCrossSpeed = if (hornAlert) crossSpeed * 1.58f else crossSpeed
+                val hornAlert = controls.hornPressed && playerMode == PlayerMode.DRIVING && pFocusDist < 22f
+                val lightEnding = !canPedestrianCross(p.crossSignalId, p.crossRoadAxis) ||
+                    pedestrianGreenRemainingSec(p.crossSignalId, p.crossRoadAxis) < 2.2f
+                val playerApproaching = pFocusDist < 15.5f && abs(speedMs) > 2.2f
+                var trafficApproaching = false
+                if (isNear && pFocusDist < 75f) {
+                    for (tv in traffic) {
+                        if (abs(tv.speed) < 1.5f) continue
+                        val td = VecMath.dist2D(p.x, p.z, tv.x, tv.z)
+                        if (td < 12.5f) {
+                            trafficApproaching = true
+                            break
+                        }
+                    }
+                }
+                val hurry = hornAlert || lightEnding || playerApproaching || trafficApproaching
+                val effectiveCrossSpeed = when {
+                    hornAlert || playerApproaching || trafficApproaching -> crossSpeed * 1.62f
+                    lightEnding -> crossSpeed * 1.42f
+                    else -> crossSpeed
+                }
+                p.expression = if (hurry) FacialExpression.ALERT else FacialExpression.NEUTRAL
+                p.lookYawDeg = VecMath.lerp(
+                    p.lookYawDeg,
+                    if (playerApproaching || hornAlert) {
+                        (VecMath.wrapAngle(VecMath.headingFromDelta(busX - p.x, busZ - p.z) - p.headingRad) * VecMath.RAD_TO_DEG).coerceIn(-48f, 48f)
+                    } else 0f,
+                    dt * 5.0f
+                )
                 p.crossT += (effectiveCrossSpeed / distTotal) * dt
                 val t = p.crossT.coerceIn(0f, 1f)
                 p.x = VecMath.lerp(p.crossStartX, p.crossEndX, t)
@@ -1935,7 +2825,6 @@ class SimWorldSimulation(
                 if (t >= 1f) {
                     p.walkState = PedestrianWalkState.ON_SIDEWALK
                     p.crossCooldown = 9f + pedRng.nextFloat() * 8f
-                    // Snap safely back onto closest sidewalk endpoint with safe roadClearance!
                     var bestSw = p.sidewalkIndex
                     var bestD = Float.MAX_VALUE
                     var bestDir = -p.sidewalkDir
@@ -1972,25 +2861,161 @@ class SimWorldSimulation(
             if (p.walkState == PedestrianWalkState.WAITING_AT_CROSSWALK) {
                 p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 8f)
                 p.walkPhase += dt * 0.9f
+                p.expression = if (pFocusDist < 12f && abs(speedMs) > 2f) FacialExpression.ALERT else FacialExpression.NEUTRAL
                 p.headingRad = VecMath.moveAngleToward(
                     p.headingRad,
                     VecMath.headingFromDelta(p.crossEndX - p.x, p.crossEndZ - p.z),
                     dt * 4f
                 )
-                if (canPedestrianCross(p.crossSignalId, p.crossRoadAxis)) {
+                // Naturally track passing bus or nearby vehicles with head gaze while waiting at curb
+                var gazeX = busX
+                var gazeZ = busZ
+                var gazeDist = pFocusDist
+                if (isNear && pFocusDist > 16f) {
+                    for (tv in traffic) {
+                        val td = VecMath.dist2D(p.x, p.z, tv.x, tv.z)
+                        if (td < gazeDist && td < 18f) {
+                            gazeDist = td; gazeX = tv.x; gazeZ = tv.z
+                        }
+                    }
+                }
+                val relYaw = if (gazeDist < 20f) {
+                    (VecMath.wrapAngle(VecMath.headingFromDelta(gazeX - p.x, gazeZ - p.z) - p.headingRad) * VecMath.RAD_TO_DEG).coerceIn(-46f, 46f)
+                } else 0f
+                p.lookYawDeg = VecMath.lerp(p.lookYawDeg, relYaw, dt * 4.2f)
+                if (canPedestrianCross(p.crossSignalId, p.crossRoadAxis) &&
+                    pedestrianGreenRemainingSec(p.crossSignalId, p.crossRoadAxis) > 2.0f
+                ) {
                     p.walkState = PedestrianWalkState.CROSSING
                     p.crossT = 0f
+                    p.expression = FacialExpression.NEUTRAL
                 }
                 continue
             }
 
-            // Yield gently if bus approaches close or honks nearby
-            val busDist = VecMath.dist2D(p.x, p.z, busX, busZ)
-            val honkedNear = controls.hornPressed && playerMode == PlayerMode.DRIVING && busDist < 18f
-            if ((busDist < 5.5f && abs(speedMs) > 0.6f) || honkedNear) {
-                p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 7f)
-                p.headingRad = VecMath.moveAngleToward(p.headingRad, VecMath.headingFromDelta(busX - p.x, busZ - p.z), dt * (if (honkedNear) 6.0f else 3.8f))
+            // Companion child stays close beside accompanying adult on sidewalk!
+            val parent = p.companionOf
+            if (parent != null && parent.walkState == PedestrianWalkState.ON_SIDEWALK) {
+                val followDist = 1.15f
+                val targetX = parent.x - sin(parent.headingRad) * followDist
+                val targetZ = parent.z - cos(parent.headingRad) * followDist
+                val cdx = targetX - p.x
+                val cdz = targetZ - p.z
+                val cDist = sqrt(cdx * cdx + cdz * cdz)
+                if (cDist > 0.25f) {
+                    val spd = (parent.currentSpeed + cDist * 1.1f).coerceAtMost(2.5f)
+                    val cx = p.x + (cdx / cDist) * spd * dt
+                    val cz = p.z + (cdz / cDist) * spd * dt
+                    if (world.roadClearance(cx, cz) >= 1.15f) {
+                        p.x = cx; p.z = cz
+                    }
+                    p.currentSpeed = VecMath.lerp(p.currentSpeed, spd, dt * 5f)
+                    p.headingRad = VecMath.moveAngleToward(p.headingRad, VecMath.headingFromDelta(cdx, cdz), dt * 5.5f)
+                    p.walkPhase += dt * p.currentSpeed * 4.4f
+                } else {
+                    p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 6f)
+                    p.headingRad = VecMath.moveAngleToward(p.headingRad, parent.headingRad, dt * 4f)
+                }
+                val lookTx = if (playerMode == PlayerMode.ON_FOOT) playerX else busX
+                val lookTz = if (playerMode == PlayerMode.ON_FOOT) playerZ else busZ
+                val dLook = VecMath.dist2D(p.x, p.z, lookTx, lookTz)
+                val targetYaw = if (dLook < 18f) {
+                    (VecMath.wrapAngle(VecMath.headingFromDelta(lookTx - p.x, lookTz - p.z) - p.headingRad) * VecMath.RAD_TO_DEG).coerceIn(-40f, 40f)
+                } else 0f
+                p.lookYawDeg = VecMath.lerp(p.lookYawDeg, targetYaw, dt * 4.5f)
+                p.expression = if (dLook < 14f) FacialExpression.FRIENDLY else FacialExpression.NEUTRAL
                 continue
+            }
+
+            // Friendly head gaze, bus-stop recognition, shop entry & conversation initiation (near camera only!)
+            val focusX = if (playerMode == PlayerMode.ON_FOOT) playerX else busX
+            val focusZ = if (playerMode == PlayerMode.ON_FOOT) playerZ else busZ
+            val focusDist = VecMath.dist2D(p.x, p.z, focusX, focusZ)
+            val desiredLookYaw = if (focusDist < 20f) {
+                (VecMath.wrapAngle(VecMath.headingFromDelta(focusX - p.x, focusZ - p.z) - p.headingRad) * VecMath.RAD_TO_DEG).coerceIn(-38f, 38f)
+            } else 0f
+            p.lookYawDeg = VecMath.lerp(p.lookYawDeg, desiredLookYaw, dt * 4f)
+            p.isWaving = playerMode == PlayerMode.ON_FOOT && focusDist in 2.5f..8.0f && p.currentSpeed < 0.4f
+            p.expression = if (p.isWaving || focusDist < 10f) FacialExpression.FRIENDLY else FacialExpression.NEUTRAL
+
+            val honkedNear = controls.hornPressed && playerMode == PlayerMode.DRIVING && pFocusDist < 18f
+            var threatVehX = busX
+            var threatVehZ = busZ
+            var closeTrafficThreat = false
+            if (isNear && pFocusDist < 58f && !honkedNear) {
+                for (tv in traffic) {
+                    if (abs(tv.speed) < 1.2f) continue
+                    val td = VecMath.dist2D(p.x, p.z, tv.x, tv.z)
+                    if (td < 5.0f) {
+                        threatVehX = tv.x
+                        threatVehZ = tv.z
+                        closeTrafficThreat = true
+                        break
+                    }
+                }
+            }
+            if ((pFocusDist < 5.5f && abs(speedMs) > 0.6f) || honkedNear || closeTrafficThreat) {
+                p.currentSpeed = VecMath.lerp(p.currentSpeed, 0f, dt * 7.5f)
+                p.expression = FacialExpression.ALERT
+                p.headingRad = VecMath.moveAngleToward(
+                    p.headingRad,
+                    VecMath.headingFromDelta(threatVehX - p.x, threatVehZ - p.z),
+                    dt * (if (honkedNear) 6.0f else 4.2f)
+                )
+                // Gently step back away from the curb / close vehicle without leaving sidewalk
+                val bdx = p.x - threatVehX
+                val bdz = p.z - threatVehZ
+                val bd = sqrt(bdx * bdx + bdz * bdz).coerceAtLeast(0.1f)
+                val stepX = p.x + (bdx / bd) * 0.9f * dt
+                val stepZ = p.z + (bdz / bd) * 0.9f * dt
+                if (world.roadClearance(stepX, stepZ) >= 1.35f) {
+                    val col = world.resolveCircleCollision(stepX, stepZ, 0.42f, includeProps = true)
+                    p.x = col[0]; p.z = col[1]
+                }
+                continue
+            }
+
+            // Check natural behaviors while strolling nearby on sidewalks
+            if (isNear && p.variant != 7) {
+                // A) Enter nearby shop/café/market/terminal through its real doorway!
+                if (p.buildingCooldown <= 0f && pedRng.nextInt(320) == 0) {
+                    val shop = world.buildings.firstOrNull {
+                        it.explorable && VecMath.dist2D(p.x, p.z, it.x + it.doorOffsetX, it.z + it.doorOffsetZ) < 11.5f
+                    }
+                    if (shop != null) {
+                        p.doorX = shop.x + shop.doorOffsetX
+                        p.doorZ = shop.z + shop.doorOffsetZ
+                        p.walkState = PedestrianWalkState.ENTERING_BUILDING
+                        continue
+                    }
+                }
+                // B) Recognize nearby bus shelter & wait naturally
+                if (p.stopCooldown <= 0f && pedRng.nextInt(420) == 0) {
+                    val sh = world.busShelters.firstOrNull { VecMath.dist2D(p.x, p.z, it.x, it.z) < 9.5f }
+                    if (sh != null) {
+                        p.walkState = PedestrianWalkState.WAITING_AT_STOP
+                        p.activityTimer = 5.0f + pedRng.nextFloat() * 6.0f
+                        continue
+                    }
+                }
+                // C) Start a friendly conversation with another nearby pedestrian!
+                if (p.talkCooldown <= 0f && pedRng.nextInt(360) == 0) {
+                    val partner = pedestrians.firstOrNull {
+                        it !== p && !it.isOfficer && it.companionOf == null &&
+                            it.talkCooldown <= 0f && it.walkState == PedestrianWalkState.ON_SIDEWALK &&
+                            VecMath.dist2D(p.x, p.z, it.x, it.z) in 1.1f..2.6f
+                    }
+                    if (partner != null) {
+                        val dur = 4.5f + pedRng.nextFloat() * 3.5f
+                        p.walkState = PedestrianWalkState.CONVERSING
+                        p.talkPartner = partner
+                        p.activityTimer = dur
+                        partner.walkState = PedestrianWalkState.CONVERSING
+                        partner.talkPartner = p
+                        partner.activityTimer = dur
+                        continue
+                    }
+                }
             }
 
             // Natural idle pause on sidewalk
@@ -2048,12 +3073,37 @@ class SimWorldSimulation(
                 continue
             }
 
-            val desiredHeading = VecMath.headingFromDelta(dx, dz)
+            // Pedestrian-to-pedestrian soft collision avoidance steering (prevents clipping/ghosting!)
+            var steerX = dx / dist
+            var steerZ = dz / dist
+            if (isNear) {
+                for (other in pedestrians) {
+                    if (other === p || other.isInsideHidden) continue
+                    val ox = p.x - other.x
+                    val oz = p.z - other.z
+                    if (abs(ox) > 1.2f || abs(oz) > 1.2f) continue
+                    val odSq = ox * ox + oz * oz
+                    if (odSq in 0.001f..0.85f) {
+                        val od = sqrt(odSq)
+                        val push = (0.92f - od) * 1.4f
+                        steerX += (ox / od) * push
+                        steerZ += (oz / od) * push
+                    }
+                }
+            }
+            val sLen = sqrt(steerX * steerX + steerZ * steerZ).coerceAtLeast(0.01f)
+            steerX /= sLen; steerZ /= sLen
+
+            val desiredHeading = VecMath.headingFromDelta(steerX, steerZ)
             p.headingRad = VecMath.moveAngleToward(p.headingRad, desiredHeading, dt * 5.0f)
             val targetSpd = p.cruiseSpeed * if (dist < 2.6f) 0.65f else 1.0f
             p.currentSpeed = VecMath.lerp(p.currentSpeed, targetSpd, dt * 4.2f)
-            val candPx = p.x + (dx / dist) * p.currentSpeed * dt
-            val candPz = p.z + (dz / dist) * p.currentSpeed * dt
+            var candPx = p.x + steerX * p.currentSpeed * dt
+            var candPz = p.z + steerZ * p.currentSpeed * dt
+            if (isNear) {
+                val resolved = world.resolveCircleCollision(candPx, candPz, 0.42f, includeProps = true)
+                candPx = resolved[0]; candPz = resolved[1]
+            }
             // Safety guard: never allow an ON_SIDEWALK pedestrian to step into asphalt!
             if (world.roadClearance(candPx, candPz) < 1.15f) {
                 p.x = VecMath.lerp(p.x, (sw.x1 + sw.x2) * 0.5f, 0.25f)

@@ -25,6 +25,8 @@ class WorldShaderProgram {
     val uEmissive: Int
     val uWetness: Int
     val uUltraQuality: Int
+    val uMatRoughness: Int
+    val uMatMetallic: Int
     val uTex: Int
 
     init {
@@ -49,6 +51,8 @@ class WorldShaderProgram {
         uEmissive = GLES20.glGetUniformLocation(programId, "uEmissive")
         uWetness = GLES20.glGetUniformLocation(programId, "uWetness")
         uUltraQuality = GLES20.glGetUniformLocation(programId, "uUltraQuality")
+        uMatRoughness = GLES20.glGetUniformLocation(programId, "uMatRoughness")
+        uMatMetallic = GLES20.glGetUniformLocation(programId, "uMatMetallic")
         uTex = GLES20.glGetUniformLocation(programId, "uTex")
     }
 
@@ -91,6 +95,8 @@ class WorldShaderProgram {
             uniform float uEmissive;
             uniform float uWetness;
             uniform float uUltraQuality;
+            uniform float uMatRoughness;
+            uniform float uMatMetallic;
             uniform sampler2D uTex;
             varying vec3 vWorldPos;
             varying vec3 vNormal;
@@ -142,9 +148,14 @@ class WorldShaderProgram {
                 // Subtle ground-contact ambient occlusion on vertical walls/wheels/props near y=0
                 float vertWall = 1.0 - abs(n.y);
                 float contactAo = mix(1.0, mix(0.84, 1.0, smoothstep(0.0, 0.72, vWorldPos.y)), vertWall * 0.85 * (1.0 - uEmissive));
-                vec3 lit = baseColor * contactAo * (ambient + uLightColor * (ndl * 1.10 + wrap + fill));
+                // PBR-aware roughness & metallic modulation (defaults keep exterior world rich!)
+                float pbrRough = clamp(uMatRoughness, 0.04, 1.0);
+                float pbrMetal = clamp(uMatMetallic, 0.0, 1.0);
+                vec3 f0Tint = mix(vec3(1.0), baseColor, pbrMetal);
+                vec3 diffuseBase = baseColor * mix(1.0, 0.24, pbrMetal);
+                vec3 lit = diffuseBase * contactAo * (ambient + uLightColor * (ndl * 1.10 + wrap + fill));
 
-                // Dual-lobe automotive clearcoat specular + metallic sky-zenith lacquer sheen
+                // Dual-lobe automotive clearcoat + PBR material specular (matte fabric vs satin leather vs brushed metal vs glass)
                 vec3 halfVec = normalize(l + viewDir);
                 float ndh = max(dot(n, halfVec), 0.0);
                 float ndh2 = ndh * ndh;
@@ -153,21 +164,23 @@ class WorldShaderProgram {
                 float ndh16 = ndh8 * ndh8;
                 float ndh32 = ndh16 * ndh16;
                 float ndh64 = ndh32 * ndh32;
-                float gloss = max(wet, max(uUltraQuality * 0.78, pMask));
-                float specTight = mix(ndh16, ndh32, gloss) * mix(0.28, 0.78, max(wet, pMask));
-                float specClearcoat = ndh64 * mix(0.18, 0.62, max(uUltraQuality, wet));
-                float specBroad = ndh8 * mix(0.12, 0.28, max(wet, uUltraQuality * 0.45));
+                float smoothFactor = 1.0 - pbrRough;
+                float gloss = max(wet, max(uUltraQuality * 0.78, max(pMask, smoothFactor * 0.92)));
+                float specTight = mix(ndh16, ndh32, gloss) * mix(0.18, 0.88, max(wet, max(pMask, smoothFactor * (0.55 + pbrMetal * 0.45))));
+                float specClearcoat = ndh64 * mix(0.08, 0.72, max(uUltraQuality * smoothFactor, max(wet, pbrMetal * 0.85)));
+                float specBroad = ndh8 * mix(0.06, 0.30, max(wet, max(uUltraQuality * 0.45, pbrMetal * 0.65)));
                 float upMask = mix(0.42, 1.0, clamp(n.y * 0.72 + 0.28, 0.0, 1.0));
-                lit += uLightColor * (specTight + specClearcoat + specBroad) * upMask * (1.0 - uEmissive);
+                float metalBoost = mix(smoothFactor * 0.92 + 0.10, 1.25, pbrMetal);
+                lit += uLightColor * f0Tint * (specTight + specClearcoat + specBroad) * metalBoost * upMask * (1.0 - uEmissive);
 
                 // Fresnel sky reflection rim + rain puddle mirror tint + golden-hour grazing lift
                 float fres = 1.0 - max(dot(n, viewDir), 0.0);
                 float fresnel = fres * fres * fres;
-                float rimAmt = fresnel * mix(0.16, 0.42, max(uUltraQuality * 0.78, wet));
+                float rimAmt = fresnel * mix(0.12, 0.48, max(uUltraQuality * 0.78 * smoothFactor, max(wet, pbrMetal * 0.88)));
                 float lowSun = clamp(1.0 - abs(l.y) * 2.1, 0.0, 1.0);
                 vec3 skyZenithTint = mix(uFogColor, vec3(0.46, 0.72, 1.0), clamp(uUltraQuality * 0.45, 0.0, 0.45));
-                vec3 rimTint = mix(skyZenithTint, uLightColor * vec3(1.16, 0.90, 0.66), lowSun * 0.42);
-                lit += rimTint * rimAmt * hemi * (1.0 - uEmissive);
+                vec3 rimTint = mix(skyZenithTint, uLightColor * vec3(1.16, 0.90, 0.66), lowSun * 0.42) * f0Tint;
+                lit += rimTint * rimAmt * mix(hemi, 1.0, pbrMetal * 0.65) * (1.0 - uEmissive);
                 if (pMask > 0.01) {
                     vec3 reflSky = mix(uFogColor * 0.85, uLightColor * 0.82 + uFogColor * 0.62, fresnel);
                     lit = mix(lit, reflSky, pMask * (0.34 + fresnel * 0.48) * (1.0 - uEmissive));

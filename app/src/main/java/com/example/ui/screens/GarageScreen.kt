@@ -452,7 +452,7 @@ fun GarageScreen(
                                     )
                                 }
                             }
-                            if (selected.bodyStyle == "CHICKEN" || selected.id == "chicken_quetzal") {
+                            if (selected.id == "urbano_gt42" || selected.bodyStyle == "CHICKEN") {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,

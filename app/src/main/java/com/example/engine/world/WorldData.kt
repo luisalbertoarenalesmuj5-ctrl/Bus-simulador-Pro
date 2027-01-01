@@ -99,7 +99,7 @@ enum class TreeType { BROADLEAF, PINE, PALM }
 
 data class LampObj(val x: Float, val z: Float, val rotYDeg: Float = 0f)
 data class SignObj(val x: Float, val z: Float, val rotYDeg: Float, val kind: SignKind)
-enum class SignKind { CITY_SIGN, SPEED_LIMIT, CHECKPOINT, STOP }
+enum class SignKind { CITY_SIGN, SPEED_LIMIT, CHECKPOINT, STOP, DIRECTION, WARNING }
 
 data class VolcanoObj(val x: Float, val z: Float, val radius: Float, val height: Float, val activeGlow: Boolean)
 data class BoxCollider(val cx: Float, val cz: Float, val hw: Float, val hd: Float)
@@ -474,6 +474,12 @@ class GuatemalaWorld(val cities: List<CityDef>) {
 
         signs += SignObj(13f, 11f, 0f, SignKind.CITY_SIGN)
         signs += SignObj(-13f, -11f, 90f, SignKind.SPEED_LIMIT)
+        signs += SignObj(-10.5f, 13.5f, 0f, SignKind.WARNING)
+        signs += SignObj(10.5f, -13.5f, 180f, SignKind.WARNING)
+        signs += SignObj(44f, -10.5f, 90f, SignKind.DIRECTION)
+        signs += SignObj(-44f, 10.5f, -90f, SignKind.DIRECTION)
+        signs += SignObj(11.0f, 48f, 0f, SignKind.DIRECTION)
+        signs += SignObj(-11.0f, -48f, 180f, SignKind.DIRECTION)
         lamps += LampObj(11.5f, -16f); lamps += LampObj(-11.5f, 16f)
         lamps += LampObj(11.5f, 36f); lamps += LampObj(-11.5f, -36f)
         lamps += LampObj(42f, 11.5f); lamps += LampObj(-42f, -11.5f)
@@ -482,7 +488,6 @@ class GuatemalaWorld(val cities: List<CityDef>) {
     private fun buildBusDepot() {
         val bayIds = listOf(
             "urbano_gt42",
-            "chicken_quetzal",
             "microbus_atitlan",
             "escolar_amarillo",
             "turistico_colonial",
@@ -1001,6 +1006,25 @@ class GuatemalaWorld(val cities: List<CityDef>) {
             }
             trees += TreeObj(tx, tz, rng.nextFloat() * 0.45f + 0.85f, type)
         }
+        // Regional highway directional & pedestrian/curve warning signs (all auto-checked by sanitizeRoadProps)
+        val extraSigns = listOf(
+            SignObj(108f, 10.5f, -90f, SignKind.WARNING),      // Base Central bus exit warning
+            SignObj(176f, -11.0f, 90f, SignKind.DIRECTION),    // Corridor East -> Chiquimula
+            SignObj(-150f, -29.0f, -90f, SignKind.WARNING),    // Antigua crosswalk warning
+            SignObj(-190f, -50.5f, 90f, SignKind.DIRECTION),   // Antigua -> Atitlán
+            SignObj(-349f, 96f, 0f, SignKind.WARNING),         // Panajachel pedestrian zone
+            SignObj(-349f, 152f, 180f, SignKind.DIRECTION),    // Panajachel -> Xela
+            SignObj(9.5f, 212f, 0f, SignKind.WARNING),         // Escuintla highway crossing
+            SignObj(58f, 229f, 90f, SignKind.DIRECTION),       // Escuintla -> Frontera Sur
+            SignObj(-202f, 291f, 90f, SignKind.WARNING),       // Xela avenue crosswalk
+            SignObj(-248f, 269f, -90f, SignKind.DIRECTION),    // Xela -> Retalhuleu / Costa Sur
+            SignObj(96f, -249f, -90f, SignKind.DIRECTION),     // Cobán -> Capital / Huehue
+            SignObj(124f, -271f, 90f, SignKind.WARNING),       // Cobán center pedestrian warning
+            SignObj(365f, -28f, -90f, SignKind.WARNING),       // Chiquimula crosswalk warning
+            SignObj(-306f, 429f, -90f, SignKind.WARNING),      // Retalhuleu pedestrian warning
+            SignObj(224f, 298f, 90f, SignKind.WARNING)         // Border checkpoint slow warning
+        )
+        signs.addAll(extraSigns)
     }
 
     private fun registerLandmarkColliders() {
